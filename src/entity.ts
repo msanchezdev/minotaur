@@ -1,5 +1,10 @@
 import type { AttributeDefMap, Attribute } from "./attributes";
 
+const errorSym = Symbol();
+type MinauthzTypeError<E extends string> = {
+  [errorSym]: E;
+};
+
 export type AnyEntityDef = EntityDef<any, any, any>;
 export type AnyEntityRef =
   | AnyEntityDef
@@ -59,7 +64,10 @@ export type EntityExpr<
     ? {
         isActor(): this is Opts["Actor"];
       }
-    : {});
+    : {
+        /** @deprecated not deprecated, just not valid in this context */
+        isActor: MinauthzTypeError<`${T["name"]} does not hold relation to ${Opts["Actor"]["name"]}`>;
+      });
 
 export function entity<
   Name extends string,

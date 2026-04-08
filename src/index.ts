@@ -204,5 +204,6 @@ const rule = allow(User)
   .a(Folder)
   .if(({ resource }) => resource.parent.shared_with.isActor())
   .if(({ resource }) => resource.parent.owner.isActor())
+  .if(({ resource }) => resource.parent.isActor())
   .finish();
 console.log(rule);
