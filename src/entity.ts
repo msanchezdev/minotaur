@@ -1,7 +1,11 @@
 import type { AttributeDefMap, Attribute } from "./attributes";
 
 export type AnyEntityDef = EntityDef<any, any, any>;
-export type EntityDefMap = Record<string, AnyEntityDef | (() => AnyEntityDef)>;
+export type AnyEntityRef =
+  | AnyEntityDef
+  | (() => AnyEntityDef)
+  | (AnyEntityDef | (() => AnyEntityDef))[];
+export type EntityDefMap = Record<string, AnyEntityRef>;
 
 export interface EntityDef<
   Name extends string = string,
@@ -13,11 +17,49 @@ export interface EntityDef<
   relations: Relations;
 }
 
+type UnwrapEntity<T> = T extends AnyEntityDef
+  ? T
+  : T extends (infer Item)[]
+    ? UnwrapEntity<Item>
+    : T extends () => infer E
+      ? E extends AnyEntityDef
+        ? E
+        : never
+      : never;
+
 export type Entity<T extends AnyEntityDef> = {
-  [K in keyof T["relations"]]: Entity<T["relations"][K]>;
+  _: {
+    type: "entity";
+    name: T["name"];
+  };
+} & {
+  [K in keyof T["relations"]]: Entity<UnwrapEntity<T["relations"][K]>>;
 } & {
   [K in keyof T["attributes"]]: Attribute<T["attributes"][K]>;
 };
+
+export type EntityExpr<
+  T extends AnyEntityDef,
+  Opts extends {
+    Actor: AnyEntityDef;
+  },
+> = {
+  _: {
+    type: "entity";
+    name: T["name"];
+  };
+} & {
+  [K in keyof T["relations"]]: EntityExpr<
+    UnwrapEntity<T["relations"][K]>,
+    Opts
+  >;
+} & {
+  [K in keyof T["attributes"]]: Attribute<T["attributes"][K]>;
+} & (Opts["Actor"] extends T
+    ? {
+        isActor(): this is Opts["Actor"];
+      }
+    : {});
 
 export function entity<
   Name extends string,

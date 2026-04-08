@@ -3,6 +3,7 @@ import {
   getEntityName,
   type AnyEntityDef,
   type Entity,
+  type EntityExpr,
 } from "./entity";
 
 interface Context<
@@ -10,9 +11,19 @@ interface Context<
   Action extends string = string,
   Resource extends AnyEntityDef = AnyEntityDef,
 > {
-  actor: Entity<Actor>;
+  actor: EntityExpr<
+    Actor,
+    {
+      Actor: Actor;
+    }
+  >;
   action: Action;
-  resource: Entity<Resource>;
+  resource: EntityExpr<
+    Resource,
+    {
+      Actor: Actor;
+    }
+  >;
 }
 
 type CheckCallback<
@@ -177,12 +188,21 @@ function createRule<
 }
 
 const User = entity("User");
+const Service = entity("Service");
 
 const Folder = entity("Folder", {
   relations: {
+    owner: [User, Service],
+    shared_with: User,
+    managed_by: Service,
     parent: () => Folder,
   },
 });
 
-const rule = allow(User).to("rename", "create", "download").a(Folder).finish();
+const rule = allow(User)
+  .to("rename", "create", "download")
+  .a(Folder)
+  .if(({ resource }) => resource.parent.shared_with.isActor())
+  .if(({ resource }) => resource.parent.owner.isActor())
+  .finish();
 console.log(rule);
