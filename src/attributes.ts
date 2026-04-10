@@ -1,3 +1,5 @@
+import type { NumberExpr, BooleanExpr, DateExpr, StringExpr } from "./expr";
+
 export type AnyAttributeDef = AttributeDef<any, any>;
 export type AttributeDefMap = Record<string, AnyAttributeDef>;
 
@@ -9,28 +11,34 @@ export interface AttributeDef<Output = unknown, Input = Output> {
   type: string;
 }
 
-function attribute(def: {
+function attribute<Output = unknown, Input = Output>(def: {
   type: string;
-}) {
-  return { ...def }
+}): AttributeDef<Output, Input> {
+  return { ...def };
 }
 
-export type Attribute<T extends AnyAttributeDef> = {
-
-}
+export type Attribute<T extends AnyAttributeDef> = T extends StringAttributeDef
+  ? StringExpr
+  : T extends NumberAttributeDef
+    ? NumberExpr
+    : T extends BooleanAttributeDef
+      ? BooleanExpr
+      : T extends DateAttributeDef
+        ? DateExpr
+        : never;
 
 // ============================================================================
 // String
 // ============================================================================
 
 interface StringAttributeDef extends AttributeDef<string> {
-  type: 'string';
+  type: "string";
 }
 
-function string() {
+function string()  {
   return attribute({
-    type: 'string',
-  })
+    type: "string",
+  }) as StringAttributeDef;
 }
 
 // ============================================================================
@@ -38,13 +46,13 @@ function string() {
 // ============================================================================
 
 interface NumberAttributeDef extends AttributeDef<number> {
-  type: 'number';
+  type: "number";
 }
 
 function number() {
   return attribute({
-    type: 'number',
-  })
+    type: "number",
+  }) as NumberAttributeDef;
 }
 
 // ============================================================================
@@ -52,13 +60,13 @@ function number() {
 // ============================================================================
 
 interface BooleanAttributeDef extends AttributeDef<boolean> {
-  type: 'boolean';
+  type: "boolean";
 }
 
 function boolean() {
   return attribute({
-    type: 'boolean',
-  })
+    type: "boolean",
+  }) as BooleanAttributeDef;
 }
 
 // ============================================================================
@@ -66,13 +74,13 @@ function boolean() {
 // ============================================================================
 
 interface DateAttributeDef extends AttributeDef<Date> {
-  type: 'date';
+  type: "date";
 }
 
 function date() {
   return attribute({
-    type: 'date',
-  })
+    type: "date",
+  }) as DateAttributeDef;
 }
 
 export const attr = {
@@ -80,4 +88,4 @@ export const attr = {
   number,
   boolean,
   date,
-}
+};
