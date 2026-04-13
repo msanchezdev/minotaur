@@ -1,4 +1,4 @@
-import type { AttributeDefMap, Attribute } from "./attributes";
+import type { AttributeDefMap } from "./attr";
 
 export type AnyEntityDef = EntityDef<any, any, any>;
 export type AnyEntityRef =
@@ -27,16 +27,16 @@ export type UnwrapEntity<T> = T extends AnyEntityDef
         : never
       : never;
 
-export type Entity<T extends AnyEntityDef> = {
-  _: {
-    type: "entity";
-    name: T["name"];
-  };
-} & {
-  [K in keyof T["relations"]]: Entity<UnwrapEntity<T["relations"][K]>>;
-} & {
-  [K in keyof T["attributes"]]: Attribute<T["attributes"][K]>;
-};
+// export type Entity<T extends AnyEntityDef> = {
+//   _: {
+//     type: "entity";
+//     name: T["name"];
+//   };
+// } & {
+//   [K in keyof T["relations"]]: Entity<UnwrapEntity<T["relations"][K]>>;
+// } & {
+//   [K in keyof T["attributes"]]: Attribute<T["attributes"][K]>;
+// };
 
 export function entity<
   Name extends string,

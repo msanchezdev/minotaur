@@ -133,14 +133,14 @@ function createTerminalChain<
     {
       Actor: Actor;
     }
-  >();
+  >(actor);
   const actionExpr = createActionExpr<Action>();
   const resourceExpr = createEntityExpr<
     Resource,
     {
       Actor: Actor;
     }
-  >();
+  >(resource);
   const chain: TerminalChain<Actor, Action, Resource> = {
     if(cb) {
       const condition = cb({

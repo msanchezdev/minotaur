@@ -1,0 +1,27 @@
+//-----------------------------------------------------------------------------
+// Example 5: Banking System
+// https://play.permify.co/?s=banking-system
+//----------------------------------------------------------------------------
+// entity user {}
+// 
+// entity account {
+// 
+//     // Defines a relation where an account has an owner of type 'user'.
+//     relation owner @user
+//     
+//     // Attribute to store the balance information of the account.
+//     attribute balance integer
+// 
+//     // Permission to withdraw from an account.
+//     // A user can withdraw from an account if the requested amount is less than or equal to the current balance,
+//     // the requested amount is less than or equal to 5000, and the user is the owner of the account.
+//     permission withdraw = check_balance(balance) and owner
+// }
+// 
+// // Rule to verify if a withdrawal is possible.
+// // The withdrawal is allowed if the current balance can cover the requested amount,
+// // and if the requested amount doesn't exceed a limit of 5000.
+// rule check_balance(balance integer) {
+//     (balance >= context.data.amount) && (context.data.amount <= 5000)
+// }
+//----------------------------------------------------------------------------

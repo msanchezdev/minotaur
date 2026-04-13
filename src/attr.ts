@@ -4,6 +4,9 @@ export type AnyAttributeDef = AttributeDef<any, any>;
 export type AttributeDefMap = Record<string, AnyAttributeDef>;
 
 export interface AttributeDef<Output = unknown, Input = Output> {
+  /**
+   * @deprecated not deprecated, type helper only
+   */
   _: {
     input: Input;
     output: Output;
@@ -14,18 +17,21 @@ export interface AttributeDef<Output = unknown, Input = Output> {
 function attribute<Output = unknown, Input = Output>(def: {
   type: string;
 }): AttributeDef<Output, Input> {
-  return { ...def };
+  return { _: {} as any, ...def };
 }
 
-export type Attribute<T extends AnyAttributeDef> = T extends StringAttributeDef
-  ? StringExpr
-  : T extends NumberAttributeDef
-    ? NumberExpr
-    : T extends BooleanAttributeDef
-      ? BooleanExpr
-      : T extends DateAttributeDef
-        ? DateExpr
-        : never;
+export type AttributeDefs =
+  | StringAttributeDef
+  | NumberAttributeDef
+  | BooleanAttributeDef
+  | DateAttributeDef;
+
+export type Attribute<T extends AttributeDefs> = {
+  string: StringExpr;
+  number: NumberExpr;
+  boolean: BooleanExpr;
+  date: DateExpr;
+}[T["type"]];
 
 // ============================================================================
 // String
@@ -35,7 +41,7 @@ interface StringAttributeDef extends AttributeDef<string> {
   type: "string";
 }
 
-function string()  {
+function string() {
   return attribute({
     type: "string",
   }) as StringAttributeDef;

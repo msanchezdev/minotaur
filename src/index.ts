@@ -1,8 +1,6 @@
-import { attr } from "./attributes";import {
-  entity,
-} from "./entity";
+import { attr } from "./attr";
+import { entity } from "./entity";
 import { allow } from "./rule";
-
 
 const User = entity("User");
 const Service = entity("Service");
@@ -23,9 +21,9 @@ const Folder = entity("Folder", {
 const rule = allow(User)
   .to("rename", "create", "download")
   .a(Folder)
-  .if(({ resource }) => resource.parent.shared_with.isActor())
-  .if(({ resource }) => resource.parent.owner.isActor())
+  // .if(({ resource }) => resource.parent.shared_with.isActor())
+  // .if(({ resource }) => resource.parent.owner.isActor())
   .if(({ resource }) => resource.items.gt(0))
-  .or(({ action }) => action.eq('create'))
+  // .or(({ action }) => action.eq('create'))
   .finish();
 console.log(rule);
