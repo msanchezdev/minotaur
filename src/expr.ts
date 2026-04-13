@@ -3,8 +3,8 @@ import type {
   CompiledBooleanExpr,
   CompiledLiteralExpr,
   CompiledExpr,
-  type LiteralValue,
-  type CompiledNumberExpr,
+  LiteralValue,
+  CompiledNumberExpr,
 } from "./compiled";
 import type { AnyEntityDef, UnwrapEntity } from "./entity";
 import type { MinotaurTypeError } from "./error";
@@ -78,10 +78,13 @@ function toExpr<T = Expr>(value: unknown) {
 
 export interface LiteralExpr<
   T extends LiteralValue = LiteralValue,
-> extends Expr<ExprInternals<T, T, CompiledLiteralExpr<T>>> {}
+> extends Expr<
+  ExprInternals<T, T, T extends LiteralValue ? CompiledLiteralExpr<T> : never>
+> {}
 
 export function createLiteralExpr(value: number): NumberExpr;
 export function createLiteralExpr(value: boolean): BooleanExpr;
+export function createLiteralExpr(value: string): StringExpr;
 export function createLiteralExpr(value: unknown): unknown {
   switch (typeof value) {
     case "boolean":
@@ -89,8 +92,13 @@ export function createLiteralExpr(value: unknown): unknown {
         type: "literal",
         value,
       });
-    case 'number':
+    case "number":
       return createNumberExpr({
+        type: "literal",
+        value,
+      });
+    case "string":
+      return createStringExpr({
         type: "literal",
         value,
       });
@@ -233,7 +241,7 @@ export interface NumberExpr extends Expr<
   lte(value: number): BooleanExpr;
 }
 
-export type NumberExprDef = { type: 'literal', value: number };
+export type NumberExprDef = { type: "literal"; value: number };
 
 export function createNumberExpr(def: NumberExprDef): NumberExpr {
   const expr: NumberExpr = {
@@ -285,6 +293,47 @@ export function createNumberExpr(def: NumberExprDef): NumberExpr {
     lte(value) {
       return createBooleanExpr({
         type: "lte",
+        left: expr,
+        right: toExpr(value),
+      });
+    },
+  };
+
+  return expr;
+}
+
+// ============================================================================
+// String Expression
+// ============================================================================
+
+export interface StringExpr extends Expr<
+  ExprInternals<string, string, CompiledLiteralExpr<string>>
+> {}
+
+export type StringExprDef = { type: "literal"; value: string };
+
+export function createStringExpr(def: StringExprDef): StringExpr {
+  const expr: StringExpr = {
+    _: {} as any,
+    get() {
+      return def.value;
+    },
+    compile() {
+      return {
+        type: "literal",
+        value: def.value,
+      };
+    },
+    eq(value) {
+      return createBooleanExpr({
+        type: "eq",
+        left: expr,
+        right: toExpr(value),
+      });
+    },
+    neq(value) {
+      return createBooleanExpr({
+        type: "neq",
         left: expr,
         right: toExpr(value),
       });
@@ -375,15 +424,6 @@ export function createAttributeExpr<Attr extends AttributeDefs>(
   throw new Error(`Invalid attribute definition: unknown type "${def.type}"`);
 }
 
-// ============================================================================
-// String Expression
-// ============================================================================
-
-export interface StringExpr extends Expr<string> {}
-
-export function createStringExpr(): StringExpr {
-  return {} as any;
-}
 
 // ============================================================================
 // Date Expression

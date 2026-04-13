@@ -251,4 +251,55 @@ describe("expressions", () => {
       });
     });
   });
+
+  describe("string", () => {
+    test("value", () => {
+      // Runtime
+      expect(createLiteralExpr("hello").get()).toEqual("hello");
+      expect(createLiteralExpr("world").get()).toEqual("world");
+      // Compile
+      expect(createLiteralExpr("hello").compile()).toEqual({
+        type: "literal",
+        value: "hello",
+      });
+    });
+
+    test(".eq()", () => {
+      const truthyExpr = createLiteralExpr("hello").eq("hello");
+      const falsyExpr = createLiteralExpr("hello").eq("world");
+      // Runtime
+      expect(truthyExpr.get()).toEqual(true);
+      expect(falsyExpr.get()).toEqual(false);
+      // Compile
+      expect(truthyExpr.compile()).toEqual({
+        type: "eq",
+        left: createLiteralExpr("hello").compile(),
+        right: createLiteralExpr("hello").compile(),
+      });
+      expect(falsyExpr.compile()).toEqual({
+        type: "eq",
+        left: createLiteralExpr("hello").compile(),
+        right: createLiteralExpr("world").compile(),
+      });
+    });
+
+    test(".neq()", () => {
+      const truthyExpr = createLiteralExpr("hello").neq("world");
+      const falsyExpr = createLiteralExpr("hello").neq("hello");
+      // Runtime
+      expect(truthyExpr.get()).toEqual(true);
+      expect(falsyExpr.get()).toEqual(false);
+      // Compile
+      expect(truthyExpr.compile()).toEqual({
+        type: "neq",
+        left: createLiteralExpr("hello").compile(),
+        right: createLiteralExpr("world").compile(),
+      });
+      expect(falsyExpr.compile()).toEqual({
+        type: "neq",
+        left: createLiteralExpr("hello").compile(),
+        right: createLiteralExpr("hello").compile(),
+      });
+    });
+  });
 });

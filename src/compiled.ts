@@ -1,5 +1,5 @@
 export type LiteralValue = number | string | boolean | Date;
-export interface CompiledLiteralExpr<T = LiteralValue> {
+export interface CompiledLiteralExpr<T extends LiteralValue = LiteralValue> {
   type: "literal";
   value: T;
 }
@@ -75,7 +75,12 @@ export type CompiledBooleanExpr =
 
 export type CompiledNumberExpr = CompiledLiteralExpr<number>;
 
+export type CompiledStringExpr = CompiledLiteralExpr<string>;
+
+export type CompiledDateExpr = CompiledLiteralExpr<Date>;
+
 export type CompiledExpr =
-  | CompiledLiteralExpr
   | CompiledBooleanExpr
-  | CompiledNumberExpr;
+  | CompiledNumberExpr
+  | CompiledStringExpr
+  | CompiledDateExpr;
