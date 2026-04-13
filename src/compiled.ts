@@ -73,4 +73,9 @@ export type CompiledBooleanExpr =
   | CompiledOrExpr
   | CompiledNotExpr;
 
-export type CompiledExpr = CompiledLiteralExpr | CompiledBooleanExpr;
+export type CompiledNumberExpr = CompiledLiteralExpr<number>;
+
+export type CompiledExpr =
+  | CompiledLiteralExpr
+  | CompiledBooleanExpr
+  | CompiledNumberExpr;

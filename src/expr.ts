@@ -4,6 +4,7 @@ import type {
   CompiledLiteralExpr,
   CompiledExpr,
   type LiteralValue,
+  type CompiledNumberExpr,
 } from "./compiled";
 import type { AnyEntityDef, UnwrapEntity } from "./entity";
 import type { MinotaurTypeError } from "./error";
@@ -57,17 +58,18 @@ function isExpr(value: unknown): value is Expr {
     value !== null &&
     typeof value === "object" &&
     "_" in value &&
-    (value as any).compile === "function"
+    typeof (value as any).compile === "function"
   );
 }
 
-function toExpr(value: unknown): Expr {
+// Type param does not enforce
+function toExpr<T = Expr>(value: unknown) {
   if (isExpr(value)) {
-    return value;
+    return value as T;
   }
 
   // TODO: revisit this any, maybe we can constrain the toExpr(value) typing
-  return createLiteralExpr(value as any);
+  return createLiteralExpr(value as any) as T;
 }
 
 // ============================================================================
@@ -78,13 +80,20 @@ export interface LiteralExpr<
   T extends LiteralValue = LiteralValue,
 > extends Expr<ExprInternals<T, T, CompiledLiteralExpr<T>>> {}
 
+export function createLiteralExpr(value: number): NumberExpr;
 export function createLiteralExpr(value: boolean): BooleanExpr;
 export function createLiteralExpr(value: unknown): unknown {
-  if (typeof value === "boolean") {
-    return createBooleanExpr({
-      type: "literal",
-      value,
-    });
+  switch (typeof value) {
+    case "boolean":
+      return createBooleanExpr({
+        type: "literal",
+        value,
+      });
+    case 'number':
+      return createNumberExpr({
+        type: "literal",
+        value,
+      });
   }
 }
 
@@ -95,8 +104,8 @@ export function createLiteralExpr(value: unknown): unknown {
 export interface BooleanExpr extends Expr<
   ExprInternals<boolean, boolean, CompiledBooleanExpr>
 > {
-  and(...others: BooleanExpr[]): BooleanExpr;
-  or(...others: BooleanExpr[]): BooleanExpr;
+  and(...others: (boolean | BooleanExpr)[]): BooleanExpr;
+  or(...others: (boolean | BooleanExpr)[]): BooleanExpr;
   not(): BooleanExpr;
 }
 
@@ -116,17 +125,27 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
   const expr: BooleanExpr = {
     _: {} as any,
     get() {
-      switch(def.type) {
-        case 'literal': return def.value;
-        case 'and': return def.conditions.every(condition => condition.get())
-        case 'or': return def.conditions.some(condition => condition.get())
-        case 'not': return !def.condition.get();
-        case 'eq': return def.left.get() === def.right.get();
-        case 'neq': return def.left.get() !== def.right.get();
-        case 'gt': return (def.left.get() as number) > (def.right.get() as number);
-        case 'gte': return (def.left.get() as number) >= (def.right.get() as number);
-        case 'lt': return (def.left.get() as number) < (def.right.get() as number);
-        case 'lte': return (def.left.get() as number) <= (def.right.get() as number);
+      switch (def.type) {
+        case "literal":
+          return def.value;
+        case "and":
+          return def.conditions.every((condition) => condition.get());
+        case "or":
+          return def.conditions.some((condition) => condition.get());
+        case "not":
+          return !def.condition.get();
+        case "eq":
+          return def.left.get() === def.right.get();
+        case "neq":
+          return def.left.get() !== def.right.get();
+        case "gt":
+          return (def.left.get() as number) > (def.right.get() as number);
+        case "gte":
+          return (def.left.get() as number) >= (def.right.get() as number);
+        case "lt":
+          return (def.left.get() as number) < (def.right.get() as number);
+        case "lte":
+          return (def.left.get() as number) <= (def.right.get() as number);
       }
     },
     compile() {
@@ -158,25 +177,7 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
           };
       }
     },
-    and(...conditions) {
-      return createBooleanExpr({
-        type: 'and',
-        conditions
-      })
-    },
-    or(...conditions) {
-      return createBooleanExpr({
-        type: 'or',
-        conditions
-      })
-    },
-    not() {
-      return createBooleanExpr({
-        type: 'not',
-        condition: expr
-      })
-    },
-    eq(value: boolean) {
+    eq(value) {
       return createBooleanExpr({
         type: "eq",
         left: expr,
@@ -185,10 +186,108 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
     },
     neq(value) {
       return createBooleanExpr({
-        type: 'neq',
+        type: "neq",
         left: expr,
-        right: toExpr(value)
-      })
+        right: toExpr(value),
+      });
+    },
+    and(...conditions) {
+      return createBooleanExpr({
+        type: "and",
+        conditions: [
+          expr,
+          ...conditions.map((val) => toExpr<BooleanExpr>(val)),
+        ],
+      });
+    },
+    or(...conditions) {
+      return createBooleanExpr({
+        type: "or",
+        conditions: [
+          expr,
+          ...conditions.map((val) => toExpr<BooleanExpr>(val)),
+        ],
+      });
+    },
+    not() {
+      return createBooleanExpr({
+        type: "not",
+        condition: expr,
+      });
+    },
+  };
+
+  return expr;
+}
+
+// ============================================================================
+// Number Expression
+// ============================================================================
+
+export interface NumberExpr extends Expr<
+  ExprInternals<number, number, CompiledNumberExpr>
+> {
+  gt(value: number): BooleanExpr;
+  gte(value: number): BooleanExpr;
+  lt(value: number): BooleanExpr;
+  lte(value: number): BooleanExpr;
+}
+
+export type NumberExprDef = { type: 'literal', value: number };
+
+export function createNumberExpr(def: NumberExprDef): NumberExpr {
+  const expr: NumberExpr = {
+    _: {} as any,
+    get() {
+      return def.value;
+    },
+    compile() {
+      return {
+        type: "literal",
+        value: def.value,
+      };
+    },
+    eq(value) {
+      return createBooleanExpr({
+        type: "eq",
+        left: expr,
+        right: toExpr(value),
+      });
+    },
+    neq(value) {
+      return createBooleanExpr({
+        type: "neq",
+        left: expr,
+        right: toExpr(value),
+      });
+    },
+    gt(value) {
+      return createBooleanExpr({
+        type: "gt",
+        left: expr,
+        right: toExpr(value),
+      });
+    },
+    gte(value) {
+      return createBooleanExpr({
+        type: "gte",
+        left: expr,
+        right: toExpr(value),
+      });
+    },
+    lt(value) {
+      return createBooleanExpr({
+        type: "lt",
+        left: expr,
+        right: toExpr(value),
+      });
+    },
+    lte(value) {
+      return createBooleanExpr({
+        type: "lte",
+        left: expr,
+        right: toExpr(value),
+      });
     },
   };
 
@@ -284,40 +383,6 @@ export interface StringExpr extends Expr<string> {}
 
 export function createStringExpr(): StringExpr {
   return {} as any;
-}
-
-// ============================================================================
-// Number Expression
-// ============================================================================
-
-export interface NumberExpr extends Expr<number> {
-  gt(value: number): BooleanExpr;
-  gte(value: number): BooleanExpr;
-  lt(value: number): BooleanExpr;
-  lte(value: number): BooleanExpr;
-}
-
-export function createNumberExpr(opts: { path: string[] }): NumberExpr {
-  return {
-    gt(value) {
-      return createBooleanExpr();
-    },
-    gte(value) {
-      return createBooleanExpr();
-    },
-    lt(value) {
-      return createBooleanExpr();
-    },
-    lte(value) {
-      return createBooleanExpr();
-    },
-    eq(value) {
-      return createBooleanExpr();
-    },
-    neq(value) {
-      return createBooleanExpr();
-    },
-  };
 }
 
 // ============================================================================
