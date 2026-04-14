@@ -2,11 +2,11 @@
 // Example 2: RBAC
 // https://play.permify.co/?s=rbac
 //-----------------------------------------------------------------------------
-// entity user {} 
+// entity user {}
 //
 // entity organization {
 //
-//     // roles 
+//     // roles
 //     relation admin @user
 //     relation member @user
 //     relation manager @user
@@ -22,3 +22,34 @@
 //
 // }
 //-----------------------------------------------------------------------------
+
+import { entity } from "../../src/entity";
+import { policies } from "../../src/policies";
+
+export const User = entity("User");
+export const Organization = entity("Organization", {
+  relations: {
+    // Roles
+    admin: User,
+    member: User,
+    manager: User,
+    agent: User,
+  },
+});
+
+export default policies()
+  // Organization files access permissions
+  .allow(User, "view_files", Organization, {
+    if: (_, { admin, manager, member, agent }) =>
+      admin.or(manager).or(member.and(agent.not())),
+  })
+  .allow(User, "delete_file", Organization, {
+    if: (_, org) => org.admin,
+  })
+  // Vendor files access permissions
+  .allow(User, "view_vendor_files", Organization, {
+    if: (_, org) => org.admin.or(org.manager).or(org.agent),
+  })
+  .allow(User, "delete_vendor_file", Organization, {
+    if: (_, org) => org.agent,
+  });

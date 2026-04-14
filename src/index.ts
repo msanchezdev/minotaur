@@ -1,29 +1,55 @@
-import { attr } from "./attr";
-import { entity } from "./entity";
-import { allow } from "./rule";
-
-const User = entity("User");
-const Service = entity("Service");
-
-const Folder = entity("Folder", {
-  attributes: {
-    items: attr.number(),
-    created_at: attr.date(),
-  },
-  relations: {
-    owner: [User, Service],
-    shared_with: User,
-    managed_by: Service,
-    parent: () => Folder,
-  },
-});
-
-const rule = allow(User)
-  .to("rename", "create", "download")
-  .a(Folder)
-  // .if(({ resource }) => resource.parent.shared_with.isActor())
-  // .if(({ resource }) => resource.parent.owner.isActor())
-  .if(({ resource }) => resource.items.gt(0))
-  // .or(({ action }) => action.eq('create'))
-  .finish();
-console.log(rule);
+export { t } from "./datatype";
+export * from "./compiled";
+// import { allow, policies, type ActionsFor } from "./rule";
+//
+// const User = entity("User");
+// const Organization = entity("Organization", {
+//   relations: {
+//     admin: User,
+//     member: User,
+//   },
+// });
+// const Service = entity("Service");
+// const Folder = entity("Folder", {
+//   attributes: {
+//     items: attr.number(),
+//     created_at: attr.date(),
+//   },
+//   relations: {
+//     org: Organization,
+//     owner: [User, Service],
+//     shared_with: User,
+//     managed_by: Service,
+//     parent: () => Folder,
+//   },
+// });
+// const Document = entity("Document", {
+//   relations: {
+//     org: Organization,
+//     parent: Folder,
+//   },
+// });
+//
+// policies([
+//   allow(User)
+//     .to("access")
+//     .an(Organization)
+//     .if((actor, org) => org.member),
+//
+//   allow(User)
+//     .to("rename", "create", "download")
+//     .a(Folder)
+//     .if((actor, folder) => folder.owner.or(actor.can("access", folder.org)))
+// ]);
+//
+// // allow(User)
+// //   .to("access")
+// //   .an(Organization)
+// //   .if(({ actor, resource: org }) =>
+// //     actor.is(org.admin).or(actor.is(org.viewer)),
+// //   );
+//
+// allow(User)
+//   .to("view")
+//   .a(Document)
+//   .if(({ actor, resource }) => actor.can("access", resource.org));

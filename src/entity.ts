@@ -1,4 +1,4 @@
-import type { AttributeDefMap } from "./attr";
+import type { DataTypeDefMap } from "./datatype";
 
 export type AnyEntityDef = EntityDef<any, any, any>;
 export type AnyEntityRef =
@@ -9,7 +9,7 @@ export type EntityDefMap = Record<string, AnyEntityRef>;
 
 export interface EntityDef<
   Name extends string = string,
-  Attributes extends AttributeDefMap = {},
+  Attributes extends DataTypeDefMap = {},
   Relations extends EntityDefMap = {},
 > {
   name: Name;
@@ -40,7 +40,7 @@ export type UnwrapEntity<T> = T extends AnyEntityDef
 
 export function entity<
   Name extends string,
-  Attributes extends AttributeDefMap = {},
+  Attributes extends DataTypeDefMap = {},
   Relations extends EntityDefMap = {},
 >(
   name: Name,

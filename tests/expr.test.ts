@@ -1,10 +1,4 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
-import {
-  createBooleanExpr,
-  createLiteralExpr,
-  type BooleanExpr,
-  type NumberExpr,
-} from "../src/expr";
 
 describe("expressions", () => {
   describe("boolean", () => {

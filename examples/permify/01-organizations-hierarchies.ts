@@ -24,7 +24,7 @@
 //-----------------------------------------------------------------------------
 
 import { entity } from "../../src/entity";
-import { allow } from "../../src/rule";
+import { policies } from "../../src/policies";
 
 export const User = entity("User");
 export const Organization = entity("Organization", {
@@ -40,13 +40,10 @@ export const Repository = entity("Repository", {
   },
 });
 
-allow(User)
-  .to("edit")
-  .a(Repository)
-  .if(({ resource: repo }) => repo.owner.isActor())
-  .or(({ resource: repo }) => repo.parent.admin.isActor());
-
-allow(User)
-  .to("delete")
-  .a(Repository)
-  .if(({ resource: repo }) => repo.owner.isActor());
+export default policies()
+  .allow(User, "edit", Repository, {
+    if: (_, repo) => repo.parent.admin.or(repo.owner),
+  })
+  .allow(User, "delete", Repository, {
+    if: (_, repo) => repo.owner,
+  });
