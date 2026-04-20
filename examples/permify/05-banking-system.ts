@@ -26,9 +26,7 @@
 // }
 //----------------------------------------------------------------------------
 
-import { entity } from "../../src/entity";
-import { policies } from "../../src/policies";
-import { t } from "../../src";
+import { t, policies, entity } from "../../src";
 
 export const User = entity("user");
 export const Account = entity("account", {
@@ -40,13 +38,15 @@ export const Account = entity("account", {
   },
 });
 
-export default policies().allow(User, "withdraw", Account, {
-  data: {
-    amount: t.number(),
-  },
-  if: (_, acc, { data }) =>
-    acc.owner.and(acc.balance.gte(data.amount).and(data.amount.lte(5000))),
-});
+export default policies()
+  .allow(User, "create", Account)
+  .allow(User, "withdraw", Account, {
+    data: {
+      amount: t.number(),
+    },
+    if: (_, acc, { data }) =>
+      acc.owner.and(acc.balance.gte(data.amount).and(data.amount.lte(5000))),
+  });
 
 // export default policies().allow(User, "withdraw", Account, {
 //   data: {

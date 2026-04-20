@@ -24,32 +24,46 @@
 // }
 //----------------------------------------------------------------------------
 
+import { policies } from "../../src";
 import { entity } from "../../src/entity";
-import { policies } from "../../src/policies";
 
 export const User = entity("User");
 export const Role = entity("Role", {
   relations: {
-    // Defines a relation where each role can be assigned to a user.
     assignee: User,
-  }
+  },
 });
 export const Dashboard = entity("Dashboard", {
   relations: {
-    // Represents a relation where users (via their roles) can view the dashboard.
-    view: Role.relations.assignee,
-    // Represents a relation where users (via their roles) can edit the dashboard.
-    edit: Role.relations.assignee
+    view: Role.assignee,
+    edit: Role.assignee,
   },
 });
-
 export const Task = entity("Task", {
   relations: {
-    // Represents a relation where users (via their roles) can view the task.
-    view: Role.relations.assignee,
-    // Represents a relation where users (via their roles) can edit the task.
-    edit: Role.relations.assignee,
+    view: Role.assignee,
+    edit: Role.assignee,
   },
 });
 
-export default policies();
+// export const User = entity("User");
+// export const Role = entity("Role", {
+//   relations: {
+//     assignee: User,
+//   },
+// });
+// export const Dashboard = entity("Dashboard", {
+//   relations: {
+//     view: Role,
+//     edit: Role,
+//   },
+// });
+// export const Task = entity("Task", {
+//   relations: {
+//     view: User,
+//     edit: User,
+//   },
+// });
+//
+// export default policies()
+//   .allow(User, "view", Dashboard, { if: (_, dash) => dash.view.assignee });

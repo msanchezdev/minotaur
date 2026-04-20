@@ -59,18 +59,28 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
           return def.conditions.some((condition) => condition.get());
         case "not":
           return !def.condition.get();
-        case "eq":
-          return def.left.get() === def.right.get();
-        case "neq":
-          return def.left.get() !== def.right.get();
+        case "eq": {
+          const l = def.left.get(),
+            r = def.right.get();
+          return l instanceof Date && r instanceof Date
+            ? l.getTime() === r.getTime()
+            : l === r;
+        }
+        case "neq": {
+          const l = def.left.get(),
+            r = def.right.get();
+          return l instanceof Date && r instanceof Date
+            ? l.getTime() !== r.getTime()
+            : l !== r;
+        }
         case "gt":
-          return (def.left.get() as number) > (def.right.get() as number);
+          return def.left.get() > def.right.get();
         case "gte":
-          return (def.left.get() as number) >= (def.right.get() as number);
+          return def.left.get() >= def.right.get();
         case "lt":
-          return (def.left.get() as number) < (def.right.get() as number);
+          return def.left.get() < def.right.get();
         case "lte":
-          return (def.left.get() as number) <= (def.right.get() as number);
+          return def.left.get() <= def.right.get();
       }
     },
     compile() {
@@ -90,7 +100,10 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
             conditions: def.conditions.map((c) => c.compile()),
           };
         case "not":
-          return { type: "not", condition: def.condition.compile() };
+          return {
+            type: "not",
+            condition: def.condition.compile(),
+          };
         case "eq":
         case "neq":
         case "gt":
@@ -192,12 +205,33 @@ export interface CompiledAndExpr {
   conditions: CompiledBooleanExpr[];
 }
 
+export function and(...conditions: BooleanResolvingExpr[]) {
+  return createBooleanExpr({
+    type: "and",
+    conditions: conditions.map((condition) => toExpr(condition)),
+  });
+}
+
 export interface CompiledOrExpr {
   type: "or";
   conditions: CompiledBooleanExpr[];
 }
 
+export function or(...conditions: BooleanResolvingExpr[]) {
+  return createBooleanExpr({
+    type: "or",
+    conditions: conditions.map((condition) => toExpr(condition)),
+  });
+}
+
 export interface CompiledNotExpr {
   type: "not";
   condition: CompiledBooleanExpr;
+}
+
+export function not(condition: BooleanResolvingExpr) {
+  return createBooleanExpr({
+    type: "not",
+    condition: toExpr(condition),
+  });
 }

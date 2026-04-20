@@ -24,10 +24,13 @@ export type ExprResolvingTo<T> = {
   };
   compile(): CompiledExpr;
 };
-export type BooleanResolvingExpr = ExprResolvingTo<boolean>;
-export type NumberResolvingExpr = ExprResolvingTo<number>;
-export type StringResolvingExpr = ExprResolvingTo<string>;
-export type DateResolvingExpr = ExprResolvingTo<Date>;
+export type BooleanResolvingExpr = ExprResolvingTo<boolean> | boolean;
+export type NumberResolvingExpr = ExprResolvingTo<number> | number;
+export type StringResolvingExpr = ExprResolvingTo<string> | string;
+export type DateResolvingExpr = ExprResolvingTo<Date> | Date;
+
+export type ExprInput<E extends Expr> = E["_"]["input"];
+export type ExprOutput<E extends Expr> = E["_"]["output"];
 
 /**
  * Internal phantom types for inference
@@ -50,26 +53,10 @@ export interface Expr<Internals extends ExprInternals = ExprInternals> {
   get(): Internals["output"];
   compile(): Internals["compiled"];
   eq(
-    value:
-      | Internals["input"]
-      | Expr<
-          ExprInternals<
-            Internals["output"],
-            Internals["input"],
-            Internals["compiled"]
-          >
-        >,
+    value: Internals["input"] | ExprResolvingTo<Internals["input"]>,
   ): BooleanExpr;
   neq(
-    value:
-      | Internals["input"]
-      | Expr<
-          ExprInternals<
-            Internals["output"],
-            Internals["input"],
-            Internals["compiled"]
-          >
-        >,
+    value: Internals["input"] | ExprResolvingTo<Internals["input"]>,
   ): BooleanExpr;
 }
 

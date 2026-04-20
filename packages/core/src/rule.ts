@@ -1,7 +1,7 @@
-import type { CompiledExpr } from "./compiled";
-import { getEntityName, type AnyEntityDef } from "./entity";
-import { createEntityExpr, type EntityExpr } from "./expr";
-
+// import type { CompiledExpr } from "./compiled";
+// import { getEntityName, type AnyEntityDef } from "./entity";
+// import { createEntityExpr, type EntityExpr } from "./expr";
+//
 // export type CheckCallback<
 //   Actor extends AnyEntityDef,
 //   Resource extends AnyEntityDef,
@@ -10,13 +10,13 @@ import { createEntityExpr, type EntityExpr } from "./expr";
 //   actor: EntityExpr<Actor, { Actor: Actor }, Rules>,
 //   resource: EntityExpr<Resource, { Actor: Actor }, Rules>,
 // ) => BooleanResolvingExpr;
-//
+
+import type { AnyEntity } from "./entity";
+import type { Expr } from "./expr/base";
+
 // // ============================================================================
 // // Actor-first entry: allow(Entity) / deny(Entity)
 // // ============================================================================
-//
-// type RuleMode = "allow" | "deny";
-//
 // interface ActorChain<Actor extends AnyEntityDef> {
 //   to<const Action extends string>(
 //     ...action: Action[]
@@ -195,25 +195,27 @@ import { createEntityExpr, type EntityExpr } from "./expr";
 // }
 //
 // // ============================================================================
-//
-// export interface Rule<
-//   Actor extends AnyEntityDef,
-//   Action extends string,
-//   Resource extends AnyEntityDef,
-// > {
-//   _: {
-//     actor: Actor;
-//     action: Action;
-//     resource: Resource;
-//   };
-//   mode: RuleMode;
-//   actor: Actor["name"];
-//   action: Action[];
-//   resource: Resource["name"];
-//   conditions?: CompiledExpr[];
-// }
-//
-// export type AnyRule = Rule<any, any, any>;
+
+type RuleMode = "allow" | "deny";
+
+export interface Rule<
+  Actor extends AnyEntity,
+  Action extends string,
+  Resource extends AnyEntity,
+> {
+  _: {
+    actor: Actor;
+    action: Action;
+    resource: Resource;
+  };
+  mode: RuleMode;
+  actor: Actor["name"];
+  action: Action[];
+  resource: Resource["name"];
+  condition: Expr;
+}
+
+export type AnyRule = Rule<any, any, any>;
 //
 // export type ActionsBy<
 //   E extends AnyEntityDef,

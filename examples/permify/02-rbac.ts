@@ -23,6 +23,7 @@
 // }
 //-----------------------------------------------------------------------------
 
+import { or } from "../../src";
 import { entity } from "../../src/entity";
 import { policies } from "../../src/policies";
 
@@ -41,7 +42,7 @@ export default policies()
   // Organization files access permissions
   .allow(User, "view_files", Organization, {
     if: (_, { admin, manager, member, agent }) =>
-      admin.or(manager).or(member.and(agent.not())),
+      or(admin, manager, member.and(agent.not())),
   })
   .allow(User, "delete_file", Organization, {
     if: (_, org) => org.admin,

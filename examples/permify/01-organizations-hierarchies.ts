@@ -23,8 +23,7 @@
 // }
 //-----------------------------------------------------------------------------
 
-import { entity } from "../../src/entity";
-import { policies } from "../../src/policies";
+import { entity, policies } from "../../src";
 
 export const User = entity("User");
 export const Organization = entity("Organization", {
@@ -35,10 +34,14 @@ export const Organization = entity("Organization", {
 });
 export const Repository = entity("Repository", {
   relations: {
-    parent: Organization,
+    parent: () => Repository,
     owner: User,
   },
 });
+
+console.log('Repository =', Repository);
+console.log('Repository.parent =', Repository.parent);
+console.log('Repository.parent.parent =', Repository.parent.parent);
 
 export default policies()
   .allow(User, "edit", Repository, {

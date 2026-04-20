@@ -1,5 +1,7 @@
-export { t } from "./datatype";
-export * from "./compiled";
+export * from "./expr";
+export * from "./datatype";
+export * from "./policies";
+export * from "./entity";
 // import { allow, policies, type ActionsFor } from "./rule";
 //
 // const User = entity("User");
