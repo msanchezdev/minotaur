@@ -39,9 +39,9 @@ export const Repository = entity("Repository", {
   },
 });
 
-console.log('Repository =', Repository);
-console.log('Repository.parent =', Repository.parent);
-console.log('Repository.parent.parent =', Repository.parent.parent);
+console.log("Repository =", Repository);
+console.log("Repository.parent =", Repository.parent);
+console.log("Repository.parent.parent =", Repository.parent.parent);
 
 export default policies()
   .allow(User, "edit", Repository, {

@@ -90,11 +90,10 @@ export interface CompiledLiteralExpr<T extends LiteralValue = LiteralValue> {
   value: T;
 }
 
-export interface LiteralExpr<
-  T extends LiteralValue = LiteralValue,
-> extends Expr<
-  ExprInternals<T, T, T extends LiteralValue ? CompiledLiteralExpr<T> : never>
-> {}
+export interface LiteralExpr<T extends LiteralValue = LiteralValue>
+  extends Expr<
+    ExprInternals<T, T, T extends LiteralValue ? CompiledLiteralExpr<T> : never>
+  > {}
 
 export interface LiteralExprDef<T = unknown> {
   type: "literal";

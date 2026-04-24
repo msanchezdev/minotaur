@@ -3,6 +3,10 @@
   "version": "0.0.1",
   "private": true,
   "dependencies": {
+    "@mntr/cli": "workspace:*",
     "@mntr/core": "workspace:*"
+  },
+  "minotaur": {
+    "entry": "./permify/01-organizations-hierarchies.ts"
   }
 }

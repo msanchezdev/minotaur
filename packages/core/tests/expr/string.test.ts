@@ -1,4 +1,3 @@
-
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { createLiteralExpr } from "../../src/expr/base";
 import type { StringExpr } from "../../src/expr/string";

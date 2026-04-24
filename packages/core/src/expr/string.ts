@@ -13,9 +13,8 @@ export type CompiledStringExpr =
   | CompiledLiteralExpr<string>
   | CompiledFieldExpr;
 
-export interface StringExpr extends Expr<
-  ExprInternals<string, string, CompiledLiteralExpr<string>>
-> {
+export interface StringExpr
+  extends Expr<ExprInternals<string, string, CompiledLiteralExpr<string>>> {
   // length(): NumberExpr;
   // contains(substring: string | StringExpr): BooleanExpr;
   // startsWith(prefix: string | StringExpr): BooleanExpr;
@@ -33,7 +32,7 @@ export function createStringExpr(def: StringExprDef): StringExpr {
   const expr: StringExpr = {
     _: {} as any,
     get() {
-      if (def.type === 'literal') return def.value;
+      if (def.type === "literal") return def.value;
       throw new Error("Field accessors not implemented");
     },
     compile() {

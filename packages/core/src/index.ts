@@ -2,6 +2,7 @@ export * from "./expr";
 export * from "./datatype";
 export * from "./policies";
 export * from "./entity";
+export * from "./error";
 // import { allow, policies, type ActionsFor } from "./rule";
 //
 // const User = entity("User");

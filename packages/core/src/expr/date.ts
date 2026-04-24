@@ -14,7 +14,8 @@ export type CompiledDateExpr = CompiledLiteralExpr<Date> | CompiledFieldExpr;
 
 export type DateExprDef = LiteralExprDef<Date> | FieldExprDef;
 
-export interface DateExpr extends Expr<ExprInternals<Date, Date, CompiledDateExpr>> {
+export interface DateExpr
+  extends Expr<ExprInternals<Date, Date, CompiledDateExpr>> {
   gt(value: DateResolvingExpr): BooleanExpr;
   gte(value: DateResolvingExpr): BooleanExpr;
   lt(value: DateResolvingExpr): BooleanExpr;
@@ -33,22 +34,46 @@ export function createDateExpr(def: DateExprDef): DateExpr {
       throw new Error("Field accessors not implemented");
     },
     eq(value) {
-      return createBooleanExpr({ type: "eq", left: expr, right: toExpr(value) });
+      return createBooleanExpr({
+        type: "eq",
+        left: expr,
+        right: toExpr(value),
+      });
     },
     neq(value) {
-      return createBooleanExpr({ type: "neq", left: expr, right: toExpr(value) });
+      return createBooleanExpr({
+        type: "neq",
+        left: expr,
+        right: toExpr(value),
+      });
     },
     gt(value) {
-      return createBooleanExpr({ type: "gt", left: expr, right: toExpr(value) });
+      return createBooleanExpr({
+        type: "gt",
+        left: expr,
+        right: toExpr(value),
+      });
     },
     gte(value) {
-      return createBooleanExpr({ type: "gte", left: expr, right: toExpr(value) });
+      return createBooleanExpr({
+        type: "gte",
+        left: expr,
+        right: toExpr(value),
+      });
     },
     lt(value) {
-      return createBooleanExpr({ type: "lt", left: expr, right: toExpr(value) });
+      return createBooleanExpr({
+        type: "lt",
+        left: expr,
+        right: toExpr(value),
+      });
     },
     lte(value) {
-      return createBooleanExpr({ type: "lte", left: expr, right: toExpr(value) });
+      return createBooleanExpr({
+        type: "lte",
+        left: expr,
+        right: toExpr(value),
+      });
     },
   };
 

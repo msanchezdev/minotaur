@@ -36,9 +36,8 @@ export type BooleanExprDef =
   | { type: "lt"; left: Expr; right: Expr } // LtExpr
   | { type: "lte"; left: Expr; right: Expr }; // LteExpr
 
-export interface BooleanExpr extends Expr<
-  ExprInternals<boolean, boolean, CompiledBooleanExpr>
-> {
+export interface BooleanExpr
+  extends Expr<ExprInternals<boolean, boolean, CompiledBooleanExpr>> {
   and(...others: BooleanResolvingExpr[]): BooleanExpr;
   or(...others: BooleanResolvingExpr[]): BooleanExpr;
   not(): BooleanExpr;

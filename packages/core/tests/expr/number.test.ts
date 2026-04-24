@@ -35,7 +35,7 @@ describe("number", () => {
       right: createLiteralExpr(456).compile(),
     });
     // Type
-    expectTypeOf(truthyExpr).toExtend<BooleanExpr>()
+    expectTypeOf(truthyExpr).toExtend<BooleanExpr>();
   });
 
   test(".neq()", () => {
@@ -56,7 +56,7 @@ describe("number", () => {
       right: createLiteralExpr(123).compile(),
     });
     // Type
-    expectTypeOf(truthyExpr).toExtend<BooleanExpr>()
+    expectTypeOf(truthyExpr).toExtend<BooleanExpr>();
   });
 
   test(".gt()", () => {
@@ -79,7 +79,7 @@ describe("number", () => {
       right: createLiteralExpr(456).compile(),
     });
     // Type
-    expectTypeOf(truthyExpr).toExtend<BooleanExpr>()
+    expectTypeOf(truthyExpr).toExtend<BooleanExpr>();
   });
 
   test(".gte()", () => {
@@ -102,7 +102,7 @@ describe("number", () => {
       right: createLiteralExpr(456).compile(),
     });
     // Type
-    expectTypeOf(truthyExpr).toExtend<BooleanExpr>()
+    expectTypeOf(truthyExpr).toExtend<BooleanExpr>();
   });
 
   test(".lt()", () => {
@@ -125,7 +125,7 @@ describe("number", () => {
       right: createLiteralExpr(123).compile(),
     });
     // Type
-    expectTypeOf(truthyExpr).toExtend<BooleanExpr>()
+    expectTypeOf(truthyExpr).toExtend<BooleanExpr>();
   });
 
   test(".lte()", () => {
@@ -148,6 +148,6 @@ describe("number", () => {
       right: createLiteralExpr(123).compile(),
     });
     // Type
-    expectTypeOf(truthyExpr).toExtend<BooleanExpr>()
+    expectTypeOf(truthyExpr).toExtend<BooleanExpr>();
   });
 });

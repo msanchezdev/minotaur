@@ -1,4 +1,5 @@
 import { entity, t } from "@mntr/core";
+import { symRelation } from "@mntr/core/symbols";
 
 // ============================================================================
 // Actors
@@ -20,67 +21,67 @@ export const Bot = entity("bot", {
     allowed_actions: t.string(), // comma separated
   },
 });
-//
-// // ============================================================================
-// // Organizational structure
-// // ============================================================================
-//
-// export const Organization = entity("organization", {
-//   attributes: {
-//     name: t.string(),
-//     plan: t.string(), // 'free' | 'pro' | 'enterprise'
-//     suspended: t.boolean(),
-//   },
-//   relations: {
-//     admin: User,
-//     member: User,
-//   },
-// });
-//
-// export const Team = entity("team", {
-//   attributes: {
-//     name: t.string(),
-//   },
-//   relations: {
-//     org: Organization,
-//     lead: User,
-//     member: User,
-//   },
-// });
-//
-// // ============================================================================
-// // Roles — first-class role entities with polymorphic assignees
-// // ============================================================================
-//
-// export const Role = entity("role", {
-//   attributes: {
-//     name: t.string(),
-//   },
-//   relations: {
-//     // Roles can be assigned to users, teams (via membership), or bots
-//     assignee: [User, Team.member, Bot],
-//   },
-// });
-//
-// // ============================================================================
-// // Content — Folders with self-referential parent, Documents with inheritance
-// // ============================================================================
-//
-// export const Folder = entity("folder", {
-//   attributes: {
-//     name: t.string(),
-//     created_at: t.date(),
-//   },
-//   relations: {
-//     org: Organization,
-//     parent: () => Folder,
-//     owner: [User, Bot],
-//     // roles
-//     // editor: Role.assignee,
-//     // viewer: Role.assignee,
-//   },
-// });
-//
+
+// ============================================================================
+// Organizational structure
+// ============================================================================
+
+export const Organization = entity("organization", {
+  attributes: {
+    name: t.string(),
+    plan: t.string(), // 'free' | 'pro' | 'enterprise'
+    suspended: t.boolean(),
+  },
+  relations: {
+    admin: User,
+    member: User,
+  },
+});
+
+export const Team = entity("team", {
+  attributes: {
+    name: t.string(),
+  },
+  relations: {
+    org: Organization,
+    lead: User,
+    member: User,
+  },
+});
+
+// ============================================================================
+// Roles — first-class role entities with polymorphic assignees
+// ============================================================================
+
+export const Role = entity("role", {
+  attributes: {
+    name: t.string(),
+  },
+  relations: {
+    // Roles can be assigned to users, teams (via membership), or bots
+    assignee: [User, Bot],
+  },
+});
+
+// ============================================================================
+// Content — Folders with self-referential parent, Documents with inheritance
+// ============================================================================
+
+export const Folder = entity("folder", {
+  attributes: {
+    name: t.string(),
+    created_at: t.date(),
+  },
+  relations: {
+    org: Organization,
+    parent: () => Folder,
+    //     owner: [User, Bot],
+    //     // roles
+    //     // editor: Role.assignee,
+    //     // viewer: Role.assignee,
+  },
+});
+
 // export const Document = entity("document", {
 //   attributes: {
 //     title: t.string(),

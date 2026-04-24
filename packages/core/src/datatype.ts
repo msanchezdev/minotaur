@@ -28,14 +28,14 @@ import type { BooleanExpr } from "./expr/boolean";
 import type { DateExpr } from "./expr/date";
 import type { NumberExpr } from "./expr/number";
 import type { StringExpr } from "./expr/string";
-import { symMeta } from "./symbol";
+import { symMeta } from "./symbols";
 
 export type AnyDataType = DataType<any>;
 
 export interface DataType<E extends Expr> {
   [symMeta]: {
     type: string;
-  }
+  };
 }
 
 export type DataTypeExpr<T extends AnyDataType> =
@@ -57,33 +57,33 @@ export type DataTypeMapOutput<D extends DataTypeMap> = {
 function boolean(): DataType<BooleanExpr> {
   return {
     [symMeta]: {
-      type: 'boolean',
-    }
-  }
+      type: "boolean",
+    },
+  };
 }
 
 function number(): DataType<NumberExpr> {
   return {
     [symMeta]: {
-      type: 'number',
-    }
-  }
+      type: "number",
+    },
+  };
 }
 
 function string(): DataType<StringExpr> {
   return {
     [symMeta]: {
-      type: 'string',
-    }
-  }
+      type: "string",
+    },
+  };
 }
 
 function date(): DataType<DateExpr> {
   return {
     [symMeta]: {
-      type: 'date',
-    }
-  }
+      type: "date",
+    },
+  };
 }
 
 export const t = {

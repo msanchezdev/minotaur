@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "bun:test";
 import { t, type DataTypeOutput } from "../src/datatype";
-import { symMeta } from "../src/symbol";
+import { symMeta } from "../src/symbols";
 
 describe("attr", () => {
   test("string", () => {

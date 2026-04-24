@@ -16,9 +16,8 @@ export type CompiledNumberExpr =
 
 export type NumberExprDef = LiteralExprDef<number> | FieldExprDef;
 
-export interface NumberExpr extends Expr<
-  ExprInternals<number, number, CompiledNumberExpr>
-> {
+export interface NumberExpr
+  extends Expr<ExprInternals<number, number, CompiledNumberExpr>> {
   gt(value: NumberResolvingExpr): BooleanExpr;
   gte(value: NumberResolvingExpr): BooleanExpr;
   lt(value: NumberResolvingExpr): BooleanExpr;
