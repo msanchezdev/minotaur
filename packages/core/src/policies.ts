@@ -116,7 +116,10 @@ export function policies(): PolicySet {
         action: actions,
         resource: resource[symMeta].name,
         condition,
-      });
+        // Non-public: read by compileSchema (MNTR-0002) to populate
+        // contextFields on the IR rule.
+        dataDef: data,
+      } as AnyRule & { dataDef: DataTypeMap });
 
       return builder as any;
     },
