@@ -1,8 +1,14 @@
 import type { DataTypeMap, DataTypeMapExpr } from "./datatype";
 import type { AnyEntity } from "./entity";
-import type { BooleanResolvingExpr } from "./expr/base";
-import type { EntityExpr } from "./expr/entity";
+import {
+  createFieldExpression,
+  toExpr,
+  type BooleanResolvingExpr,
+  type Expr,
+} from "./expr/base";
+import { createEntityExpr, type EntityExpr } from "./expr/entity";
 import type { AnyRule, Rule } from "./rule";
+import { symMeta } from "./symbols";
 
 export interface PolicySet<Rules extends AnyRule = AnyRule> {
   allow<
@@ -16,6 +22,9 @@ export interface PolicySet<Rules extends AnyRule = AnyRule> {
     resource: Resource,
     options?: PolicyOptions<Actor, Action, Resource, Data>,
   ): PolicySet<Rules | Rule<Actor, Action, Resource>>;
+  readonly [symMeta]: {
+    rules: AnyRule[];
+  };
 }
 
 export interface PolicyContext<Data extends DataTypeMap> {
@@ -29,7 +38,7 @@ export interface PolicyOptions<
   Data extends DataTypeMap = {},
 > {
   data?: Data;
-  if(
+  if?(
     actor: EntityExpr<
       Actor,
       {
@@ -49,12 +58,67 @@ export interface PolicyOptions<
 export type PolicySetRules<T extends PolicySet> =
   T extends PolicySet<infer Rules> ? Rules : never;
 
+function createDataProxy(
+  data: DataTypeMap,
+): Record<string, unknown> {
+  const cache = new Map<string, unknown>();
+  return new Proxy(
+    {},
+    {
+      get(_target, property) {
+        if (typeof property === "symbol") return undefined;
+        if (cache.has(property)) return cache.get(property);
+        if (!(property in data)) {
+          throw new Error(`'${property}' is not declared in policy 'data'`);
+        }
+        const expr = createFieldExpression(
+          { type: "field", on: "context", path: [property] },
+          data[property]!,
+        );
+        cache.set(property, expr);
+        return expr;
+      },
+    },
+  ) as Record<string, unknown>;
+}
+
 export function policies(): PolicySet {
-  const context = {};
+  const rules: AnyRule[] = [];
 
   const builder: PolicySet = {
-    allow() {
-      return builder;
+    [symMeta]: { rules },
+    allow(actor, action, resource, options) {
+      const actions = Array.isArray(action) ? action : [action];
+      const actorExpr = createEntityExpr(actor, {
+        type: "field",
+        on: "actor",
+        path: [],
+      });
+      const resourceExpr = createEntityExpr(resource, {
+        type: "field",
+        on: "resource",
+        path: [],
+      });
+      const data = (options?.data ?? {}) as DataTypeMap;
+      const ctx: PolicyContext<DataTypeMap> = {
+        data: createDataProxy(data) as DataTypeMapExpr<DataTypeMap>,
+      };
+
+      const conditionExpr = options?.if
+        ? options.if(actorExpr as any, resourceExpr as any, ctx as any)
+        : true;
+      const condition = toExpr<Expr>(conditionExpr).compile();
+
+      rules.push({
+        _: {} as any,
+        mode: "allow",
+        actor: actor[symMeta].name,
+        action: actions,
+        resource: resource[symMeta].name,
+        condition,
+      });
+
+      return builder as any;
     },
   };
 

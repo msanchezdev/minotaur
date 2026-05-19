@@ -51,7 +51,7 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
         case "literal":
           return def.value;
         case "field":
-          throw new Error("Field accessors not implemented");
+          throw new Error("Field accessors are not evaluable at compile time");
         case "and":
           return def.conditions.every((condition) => condition.get());
         case "or":
@@ -87,7 +87,7 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
         case "literal":
           return { type: "literal", value: def.value };
         case "field":
-          throw new Error("Field accessors not implemented");
+          return { type: "field", on: def.on, path: def.path };
         case "and":
           return {
             type: "and",

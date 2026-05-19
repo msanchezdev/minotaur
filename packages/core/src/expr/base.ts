@@ -1,3 +1,5 @@
+import type { AnyDataType, DataTypeExpr } from "../datatype";
+import { symMeta } from "../symbols";
 import {
   createBooleanExpr,
   type BooleanExpr,
@@ -147,17 +149,23 @@ export interface FieldExprDef {
   path: string[];
 }
 
-export function createFieldExpression<Attr extends AttributeDefs>(
-  def: Attr,
-): Attribute<Attr> {
-  if (def.type === "string")
-    return createStringExpr({
-      type: "",
-    });
-  if (def.type === "number") return createNumberExpr();
-  if (def.type === "boolean") return createBooleanExpr();
-  if (def.type === "date") return createStringExpr();
-  throw new Error(`Invalid attribute definition: unknown type "${def.type}"`);
+export function createFieldExpression<DT extends AnyDataType>(
+  def: FieldExprDef,
+  dataType: DT,
+): DataTypeExpr<DT> {
+  const type = dataType[symMeta].type;
+  switch (type) {
+    case "string":
+      return createStringExpr(def) as DataTypeExpr<DT>;
+    case "number":
+      return createNumberExpr(def) as DataTypeExpr<DT>;
+    case "boolean":
+      return createBooleanExpr(def) as DataTypeExpr<DT>;
+    case "date":
+      return createDateExpr(def) as DataTypeExpr<DT>;
+    default:
+      throw new Error(`Invalid attribute definition: unknown type "${type}"`);
+  }
 }
 
 export type CompiledExpr =

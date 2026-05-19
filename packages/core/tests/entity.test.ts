@@ -1,57 +1,96 @@
 import { describe, test, expect, expectTypeOf } from "bun:test";
-import { entity } from "../src/entity";
+import { entity, getEntityMeta, getEntityName } from "../src/entity";
+import { t } from "../src/datatype";
+import { symMeta } from "../src/symbols";
 
 describe("entity", function () {
-  test("name", () => {
-    const User = entity("User");
-    const Folder = entity("Folder");
+  test("name and attributes via [symMeta]", () => {
+    const User = entity("user", {
+      attributes: {
+        email: t.string(),
+      },
+    });
 
-    // Assertions
-    expect(User.name).toEqual("User");
-    expect(Folder.name).toEqual("Folder");
+    expect(User[symMeta].name).toEqual("user");
+    expect(User[symMeta].attributes).toHaveProperty("email");
+    expect(User[symMeta].attributes.email[symMeta].type).toEqual("string");
 
-    // Type tests
-    expectTypeOf(User.name).toExtend<"User">();
-    expectTypeOf(Folder.name).toExtend<"Folder">();
+    expectTypeOf(User[symMeta].name).toExtend<"user">();
   });
 
   describe("Relations", () => {
-    test("another entity", () => {
-      const User = entity("User");
-      const Folder = entity("Folder", {
+    test("direct entity ref resolves to the entity", () => {
+      const User = entity("user");
+      const Folder = entity("folder", {
         relations: {
           owner: User,
         },
       });
 
-      expect(Folder.relations).toHaveProperty("owner");
+      expect(Folder).toHaveProperty("owner");
+      expect((Folder as any).owner).toBe(User);
     });
 
-    test("multiple entity", () => {
-      const User = entity("User");
-      const Service = entity("Service");
-      const Folder = entity("Folder", {
+    test("array of one entity unwraps to that entity", () => {
+      const User = entity("user");
+      const Folder = entity("folder", {
+        relations: {
+          owner: [User],
+        },
+      });
+
+      expect((Folder as any).owner).toBe(User);
+    });
+
+    test("array of multiple entities returns a union with .as()", () => {
+      const User = entity("user");
+      const Service = entity("service");
+      const Folder = entity("folder", {
         relations: {
           owner: [User, Service],
         },
       });
 
-      expect(Folder.relations).toHaveProperty("owner");
+      const owner = (Folder as any).owner;
+      expect(owner).toHaveProperty("as");
+      expect(typeof owner.as).toBe("function");
     });
 
-    test("function to entity", () => {
-      const User = entity("User");
-      const Service = entity("Service");
-      const Folder = entity("Folder", {
+    test("function thunk is invoked on access", () => {
+      const Folder = entity("folder", {
         relations: {
-          parent: () => Folder,
+          parent: (): any => Folder,
         },
       });
 
-      expect(Folder.relations).toHaveProperty("parent");
-      expect(Folder.relations.parent).toBeFunction();
-      const returned = Folder.relations.parent();
-      expect(returned).toEqual(Folder);
+      expect((Folder as any).parent).toBe(Folder);
+    });
+
+    test("relation result is cached", () => {
+      let calls = 0;
+      const User = entity("user");
+      const Folder = entity("folder", {
+        relations: {
+          owner: () => {
+            calls += 1;
+            return User;
+          },
+        },
+      });
+
+      void (Folder as any).owner;
+      void (Folder as any).owner;
+      expect(calls).toBe(1);
+    });
+  });
+
+  describe("helpers", () => {
+    test("getEntityName / getEntityMeta", () => {
+      const User = entity("user", { attributes: { email: t.string() } });
+      expect(getEntityName(User)).toBe("user");
+      expect(getEntityMeta(User).name).toBe("user");
+      expect(getEntityMeta(() => User).name).toBe("user");
+      expect(getEntityName([User])).toBe("user");
     });
   });
 });

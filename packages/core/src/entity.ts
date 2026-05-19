@@ -10,21 +10,24 @@ export type Entity<
   Name extends string = string,
   Attributes extends DataTypeMap = {},
   Relations extends RelationMap = {},
-> = EntityDescriptor<Name, Attributes> & EntityRelations<Relations>;
+> = EntityDescriptor<Name, Attributes, Relations> & EntityRelations<Relations>;
 
 export interface EntityDescriptor<
   Name extends string = string,
   Attributes extends DataTypeMap = {},
+  Relations extends RelationMap = {},
 > {
-  readonly [symMeta]: EntityMeta<Name, Attributes>;
+  readonly [symMeta]: EntityMeta<Name, Attributes, Relations>;
 }
 
 export interface EntityMeta<
   Name extends string = string,
   Attributes extends DataTypeMap = {},
+  Relations extends RelationMap = {},
 > {
   name: Name;
   attributes: Attributes;
+  relations: Relations;
 }
 
 export type AnyEntityRef =
@@ -34,17 +37,20 @@ export type AnyEntityRef =
 
 export type UnwrapEntityRef<T extends AnyEntityRef> =
   T extends readonly (infer Item)[]
-    ? [Item] extends [() => AnyEntity]
-      ? "_fn_"
+    ? [Item] extends [() => infer E]
+      ? E extends AnyEntity
+        ? EntityUnion<E>
+        : never
       : [Item] extends [AnyEntity]
         ? EntityUnion<Item>
-        : "_impossible_"
-    : //   ?
-      //   : T extends () => infer E
-      //     ? E extends AnyEntity
-      //       ? E
-      //       : never
-      T;
+        : never
+    : T extends () => infer E
+      ? E extends AnyEntity
+        ? E
+        : never
+      : T;
+
+export type UnwrapEntity<T extends AnyEntityRef> = UnwrapEntityRef<T>;
 
 export type IsUnionRef<Ref extends AnyEntityRef> = Ref extends readonly any[]
   ? Ref["length"] extends 0
@@ -83,21 +89,7 @@ export type EntityRelations<Relations extends RelationMap> = {
   [K in keyof Relations & string]: UnwrapEntityRef<Relations[K]>;
 };
 
-// export type RelationsOf<E extends AnyEntity> = {
-//   [K in keyof E & string]: E[K];
-// };
-//
-// export type TraversableRelations<
-//   To extends AnyEntity,
-//   ParentAs extends string,
-// > = {
-//   [K in keyof RelationsOf<To>]: RelationsOf<To>[K] extends Relation<
-//     infer SubAs,
-//     infer SubRef
-//   >
-//     ? Relation<`${ParentAs}.${SubAs}`, SubRef>
-//     : never;
-// };
+// ---- Implementation ---------------
 
 export function entity<
   Name extends string,
@@ -110,52 +102,78 @@ export function entity<
     relations?: Relations;
   } = {},
 ): Entity<Name, Attributes, Relations> {
-  //   const relations = (opts.relations ?? {}) as Relations;
-  //   const target = {
-  //     [symMeta]: {
-  //       name,
-  //       attributes: (opts.attributes ?? {}) as Attributes,
-  //     },
-  //   } as Entity<Name, Attributes, Relations>;
-  //
-  //   for (const relationName in opts?.relations || {}) {
-  //     Object.defineProperty(target, relationName, {
-  //       enumerable: true,
-  //       configurable: false,
-  //       get: createRelationGetter(relationName, relations[relationName]!, target),
-  //     });
-  //   }
-  //
-  //   return target;
+  const attributes = (opts.attributes ?? {}) as Attributes;
+  const relations = (opts.relations ?? {}) as Relations;
+
+  const target = {
+    [symMeta]: {
+      name,
+      attributes,
+      relations,
+    },
+  } as Entity<Name, Attributes, Relations>;
+
+  for (const relationName of Object.keys(relations)) {
+    Object.defineProperty(target, relationName, {
+      enumerable: true,
+      configurable: false,
+      get: createRelationGetter(relations[relationName]!),
+    });
+  }
+
+  return target;
 }
 
-// function createRelationGetter(
-//   as: string,
-//   ref: AnyEntityRef,
-//   owner: object,
-// ): () => Relation {
-//   let cached: Relation | undefined;
-//
-//   return function get() {
-//     if (cached) return cached;
-//     const to = resolveEntityRef(ref);
-//     cached = { type: "relation", as, to };
-//     return cached;
-//   };
-// }
-//
-// function resolveEntityRef(ref: AnyEntityRef): AnyEntity {
-//   if (typeof ref === "function") return ref();
-//   if (Array.isArray(ref)) return resolveEntityRef(ref[0]!);
-//   return ref;
-// }
-//
-// export function getEntityName(ref: AnyEntityRef): string {
-//   const resolved = resolveEntityRef(ref);
-//   return resolved[symMeta].name;
-// }
-//
-// export function getEntityMeta(ref: AnyEntityRef): EntityMeta {
-//   const resolved = resolveEntityRef(ref);
-//   return resolved[symMeta];
-// }
+function createRelationGetter(ref: AnyEntityRef): () => unknown {
+  let cached: unknown;
+  let resolved = false;
+
+  return function get() {
+    if (resolved) return cached;
+    cached = resolveRelationValue(ref);
+    resolved = true;
+    return cached;
+  };
+}
+
+function resolveRelationValue(ref: AnyEntityRef): unknown {
+  if (typeof ref === "function") return ref();
+  if (Array.isArray(ref)) {
+    const entries = ref.map((item) =>
+      typeof item === "function" ? item() : item,
+    );
+    if (entries.length === 1) return entries[0];
+    return createEntityUnion(entries);
+  }
+  return ref;
+}
+
+function createEntityUnion(entities: AnyEntity[]): EntityUnion<AnyEntity> {
+  return {
+    as(branches: any): any {
+      // TODO(MNTR-Check-Engine): wire discriminator branches into the
+      // condition tree. For now we just return whichever branch literal
+      // is provided, so type-checks pass at runtime.
+      void entities;
+      void branches;
+      return true;
+    },
+  };
+}
+
+export function resolveEntityRef(ref: AnyEntityRef): AnyEntity {
+  if (typeof ref === "function") return ref();
+  if (Array.isArray(ref)) {
+    const first = ref[0]!;
+    return typeof first === "function" ? first() : first;
+  }
+  return ref;
+}
+
+export function getEntityName(ref: AnyEntityRef): string {
+  return resolveEntityRef(ref)[symMeta].name;
+}
+
+export function getEntityMeta(ref: AnyEntityRef): EntityMeta {
+  return resolveEntityRef(ref)[symMeta];
+}

@@ -38,8 +38,7 @@ export function createNumberExpr(def: NumberExprDef): NumberExpr {
           value: def.value,
         };
       }
-
-      throw new Error("Field accessors not implemented");
+      return { type: "field", on: def.on, path: def.path };
     },
     eq(value) {
       return createBooleanExpr({

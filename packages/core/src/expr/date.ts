@@ -31,7 +31,7 @@ export function createDateExpr(def: DateExprDef): DateExpr {
     },
     compile() {
       if (def.type === "literal") return { type: "literal", value: def.value };
-      throw new Error("Field accessors not implemented");
+      return { type: "field", on: def.on, path: def.path };
     },
     eq(value) {
       return createBooleanExpr({

@@ -1,5 +1,5 @@
-import { entity, t } from "@mntr/core";
-import { symRelation } from "@mntr/core/symbols";
+import { entity, policies, t } from "@mntr/core";
+import { symMeta } from "@mntr/core/symbols";
 
 // ============================================================================
 // Actors
@@ -98,3 +98,7 @@ export const Folder = entity("folder", {
 //     // org_admin: Folder.parent.owner
 //   },
 // });
+
+export default policies().allow(User, "view", Organization, {
+  if: (_, org) => org.member.or(org.suspended),
+});

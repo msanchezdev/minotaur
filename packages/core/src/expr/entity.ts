@@ -1,13 +1,21 @@
 import type { DataTypeMapExpr } from "../datatype";
-import type { AnyEntity, UnwrapEntity } from "../entity";
+import {
+  resolveEntityRef,
+  type AnyEntity,
+  type RelationMap,
+  type UnwrapEntityRef,
+} from "../entity";
 import type { MinotaurTypeError } from "../error";
-import type {
-  CompiledFieldExpr,
-  Expr,
-  ExprInternals,
-  FieldExprDef,
-  BooleanResolvingExpr,
+import { symMeta } from "../symbols";
+import {
+  createFieldExpression,
+  type CompiledFieldExpr,
+  type Expr,
+  type ExprInternals,
+  type FieldExprDef,
+  type BooleanResolvingExpr,
 } from "./base";
+import { and as andExpr, or as orExpr, not as notExpr } from "./boolean";
 import type { BooleanExpr } from "./boolean";
 
 export type CompiledEntityExpr = CompiledFieldExpr;
@@ -19,15 +27,20 @@ export interface EntityExprOptions {
 }
 
 type EntityExprAttributes<E extends AnyEntity> = DataTypeMapExpr<
-  E["attributes"]
+  E[typeof symMeta]["attributes"]
 >;
 
 type EntityExprRelations<
   E extends AnyEntity,
   Opts extends EntityExprOptions,
 > = {
-  [K in keyof E["relations"]]: EntityExpr<
-    UnwrapEntity<E["relations"][K]>,
+  [K in keyof E[typeof symMeta]["relations"] & string]: EntityExpr<
+    Extract<
+      UnwrapEntityRef<
+        (E[typeof symMeta]["relations"] & RelationMap)[K]
+      >,
+      AnyEntity
+    >,
     Opts
   >;
 };
@@ -37,58 +50,103 @@ export type EntityExpr<
   Opts extends EntityExprOptions,
 > = Expr<
   ExprInternals<
-    Opts["Actor"]["name"] extends E["name"]
+    Opts["Actor"][typeof symMeta]["name"] extends E[typeof symMeta]["name"]
       ? true
-      : MinotaurTypeError<`'${E["name"]}' is not compatible with actor '${Opts["Actor"]["name"]}'`>,
+      : MinotaurTypeError<`'${E[typeof symMeta]["name"]}' is not compatible with actor '${Opts["Actor"][typeof symMeta]["name"]}'`>,
     E,
     CompiledEntityExpr
   >
 > &
   EntityExprRelations<E, Opts> &
   EntityExprAttributes<E> & {
-    // can(action: ActionsBy<E>): BooleanExpr;
     and(...others: BooleanResolvingExpr[]): BooleanExpr;
     or(...others: BooleanResolvingExpr[]): BooleanExpr;
     not(): BooleanExpr;
   };
 
+const baseMethods = new Set([
+  "_",
+  "get",
+  "compile",
+  "eq",
+  "neq",
+  "and",
+  "or",
+  "not",
+]);
+
 export function createEntityExpr<
   E extends AnyEntity,
   Opts extends EntityExprOptions,
->(def: EntityExprDef): EntityExpr<E, Opts> {
-  const cache: Record<string, any> = {};
-  return new Proxy(
-    {
-      get() {
-        throw new Error("EntityExpr.get() not implemented");
-      },
-      eq() {
-        throw new Error("EntityExpr.get() not implemented");
-      },
-      neq() {
-        throw new Error("EntityExpr.neq() not implemented");
-      },
-      and() {},
-      or() {},
-      not() {},
-      compile() {
-        return {
-          type: "field",
+>(entity: E, def: EntityExprDef): EntityExpr<E, Opts> {
+  const meta = entity[symMeta];
+  const cache = new Map<string, unknown>();
+
+  const base: Record<string | symbol, any> = {
+    _: {} as any,
+    get() {
+      throw new Error("EntityExpr.get() is not evaluable");
+    },
+    compile() {
+      return { type: "field", on: def.on, path: def.path };
+    },
+    eq() {
+      throw new Error("EntityExpr.eq() not implemented");
+    },
+    neq() {
+      throw new Error("EntityExpr.neq() not implemented");
+    },
+    and(...others: BooleanResolvingExpr[]) {
+      return andExpr(...others);
+    },
+    or(...others: BooleanResolvingExpr[]) {
+      return orExpr(...others);
+    },
+    not() {
+      // TODO(MNTR-Check-Engine): negation of a bare entity expression has
+      // no defined semantics yet; this exists for type-coherence only.
+      return notExpr(true);
+    },
+  };
+
+  const proxy = new Proxy(base, {
+    get(target, property) {
+      if (typeof property === "symbol" || baseMethods.has(property)) {
+        return target[property];
+      }
+      if (cache.has(property)) return cache.get(property);
+
+      if (property in meta.attributes) {
+        const dataType = meta.attributes[property]!;
+        const expr = createFieldExpression(
+          { type: "field", on: def.on, path: [...def.path, property] },
+          dataType,
+        );
+        cache.set(property, expr);
+        return expr;
+      }
+
+      if (property in meta.relations) {
+        const ref = meta.relations[property]!;
+        // TODO(MNTR-Check-Engine): full relation-traversal semantics belong
+        // to the Check Engine epic; for now we surface a placeholder
+        // EntityExpr with the path extended so types and compile output
+        // stay coherent.
+        const related = resolveEntityRef(ref);
+        const expr = createEntityExpr(related, {
           on: def.on,
-          path: def.path,
-        };
-      },
+          path: [...def.path, property],
+          type: "field",
+        });
+        cache.set(property, expr);
+        return expr;
+      }
+
+      throw new Error(
+        `'${property}' is not an attribute or relation of '${meta.name}'`,
+      );
     },
-    {
-      get(target, property) {
-        // if (typeof property === "symbol") return undefined;
-        // if (property in cache) return cache[property];
-        // if (property in def.attributes)
-        //   return (cache[property] = createExprForValue(
-        //     def.attributes[property],
-        //   ));
-        throw new Error(`accessing ${property as string}`);
-      },
-    },
-  );
+  });
+
+  return proxy as EntityExpr<E, Opts>;
 }

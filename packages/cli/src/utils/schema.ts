@@ -23,12 +23,12 @@ export interface LoadedSchema {
 }
 
 function resolveRelationTarget(rel: any, symMeta: symbol): string {
-  const to = rel?.to;
-  if (!to) return "?";
-  if (symMeta in to) return to[symMeta].name;
-  // Traversal: `to` is itself a relation object — recurse building the path
-  if (to.type === "relation")
-    return `${resolveRelationTarget(to, symMeta)}.${to.as}`;
+  if (!rel || typeof rel !== "object") return "?";
+  // Single-entity ref (resolved by entity()'s relation getter).
+  if (symMeta in rel) return rel[symMeta].name;
+  // EntityUnion: { as(branches) } — names are not preserved on the union
+  // object; expose it as a union marker for now.
+  if (typeof rel.as === "function") return "<union>";
   return "?";
 }
 
@@ -45,10 +45,14 @@ export async function loadSchema(): Promise<LoadedSchema> {
   return {
     entrypoint,
     entities: Object.values(exported)
-      .filter(
-        (v): v is any =>
-          v !== null && typeof v === "object" && symMeta in (v as object),
-      )
+      .filter((v): v is any => {
+        if (v === null || typeof v !== "object" || !(symMeta in (v as object)))
+          return false;
+        const meta = (v as any)[symMeta];
+        return (
+          meta && typeof meta.name === "string" && meta.attributes != null
+        );
+      })
       .map((entity: any) => {
         const meta = entity[symMeta] as {
           name: string;
