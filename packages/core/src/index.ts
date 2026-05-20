@@ -4,6 +4,7 @@ export * from "./policies";
 export * from "./entity";
 export * from "./error";
 export * from "./schema";
+export * from "./storage";
 // import { allow, policies, type ActionsFor } from "./rule";
 //
 // const User = entity("User");

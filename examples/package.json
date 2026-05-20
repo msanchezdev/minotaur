@@ -4,7 +4,8 @@
   "private": true,
   "dependencies": {
     "@mntr/cli": "workspace:*",
-    "@mntr/core": "workspace:*"
+    "@mntr/core": "workspace:*",
+    "@mntr/storage-memory": "workspace:*"
   },
   "minotaur": {
     "entry": "./permify/01-organizations-hierarchies.ts"

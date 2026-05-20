@@ -18,6 +18,7 @@
       "dependencies": {
         "@mntr/cli": "workspace:*",
         "@mntr/core": "workspace:*",
+        "@mntr/storage-memory": "workspace:*",
       },
     },
     "packages/cli": {
@@ -54,6 +55,19 @@
         "typescript": "^6.0.2",
       },
     },
+    "packages/storage-memory": {
+      "name": "@mntr/storage-memory",
+      "version": "0.0.1",
+      "dependencies": {
+        "@mntr/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.3.12",
+      },
+      "peerDependencies": {
+        "typescript": "^6.0.2",
+      },
+    },
   },
   "packages": {
     "@biomejs/biome": ["@biomejs/biome@2.4.13", "", { "optionalDependencies": { "@biomejs/cli-darwin-arm64": "2.4.13", "@biomejs/cli-darwin-x64": "2.4.13", "@biomejs/cli-linux-arm64": "2.4.13", "@biomejs/cli-linux-arm64-musl": "2.4.13", "@biomejs/cli-linux-x64": "2.4.13", "@biomejs/cli-linux-x64-musl": "2.4.13", "@biomejs/cli-win32-arm64": "2.4.13", "@biomejs/cli-win32-x64": "2.4.13" }, "bin": { "biome": "bin/biome" } }, "sha512-gLXOwkOBBg0tr7bDsqlkIh4uFeKuMjxvqsrb1Tukww1iDmHcfr4Uu8MoQxp0Rcte+69+osRNWXwHsu/zxT6XqA=="],
@@ -79,6 +93,8 @@
     "@mntr/core": ["@mntr/core@workspace:packages/core"],
 
     "@mntr/examples": ["@mntr/examples@workspace:examples"],
+
+    "@mntr/storage-memory": ["@mntr/storage-memory@workspace:packages/storage-memory"],
 
     "@types/bun": ["@types/bun@1.3.12", "", { "dependencies": { "bun-types": "1.3.12" } }, "sha512-DBv81elK+/VSwXHDlnH3Qduw+KxkTIWi7TXkAeh24zpi5l0B2kUg9Ga3tb4nJaPcOFswflgi/yAvMVBPrxMB+A=="],
 

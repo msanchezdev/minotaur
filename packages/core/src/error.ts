@@ -9,3 +9,10 @@ export class SchemaError extends Error {
     super(message);
   }
 }
+
+export class StorageError extends Error {
+  override name = "StorageError";
+  constructor(message: string) {
+    super(message);
+  }
+}
