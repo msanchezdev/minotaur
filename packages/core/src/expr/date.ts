@@ -8,6 +8,7 @@ import {
   type LiteralExprDef,
   type DateResolvingExpr,
 } from "./base";
+import type { ArrayExpr } from "./array";
 import { createBooleanExpr, type BooleanExpr } from "./boolean";
 
 export type CompiledDateExpr = CompiledLiteralExpr<Date> | CompiledFieldExpr;
@@ -20,6 +21,8 @@ export interface DateExpr
   gte(value: DateResolvingExpr): BooleanExpr;
   lt(value: DateResolvingExpr): BooleanExpr;
   lte(value: DateResolvingExpr): BooleanExpr;
+  /** Membership: is this value an element of `set`? */
+  in(set: ArrayExpr<Date>): BooleanExpr;
 }
 
 export function createDateExpr(def: DateExprDef): DateExpr {
@@ -74,6 +77,9 @@ export function createDateExpr(def: DateExprDef): DateExpr {
         left: expr,
         right: toExpr(value),
       });
+    },
+    in(set) {
+      return createBooleanExpr({ type: "in", value: expr, set: toExpr(set) });
     },
   };
 

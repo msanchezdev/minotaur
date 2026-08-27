@@ -22,14 +22,27 @@ export interface LoadedSchema {
   entities: SchemaEntity[];
 }
 
-function resolveRelationTarget(rel: any, symMeta: symbol): string {
-  if (!rel || typeof rel !== "object") return "?";
-  // Single-entity ref (resolved by entity()'s relation getter).
-  if (symMeta in rel) return rel[symMeta].name;
-  // EntityUnion: { as(branches) } — names are not preserved on the union
-  // object; expose it as a union marker for now.
-  if (typeof rel.as === "function") return "<union>";
-  return "?";
+// Describes a relation's declared target(s) from its raw ref in entity meta:
+// direct entities by name, single-hop usersets as `entity#relation`, unions
+// joined with " | ".
+function describeRelationTarget(
+  ref: any,
+  symMeta: symbol,
+  symRelation: symbol,
+): string {
+  const items = Array.isArray(ref) ? ref : [ref];
+  const names = items.map((item) => {
+    const resolved = typeof item === "function" ? item() : item;
+    if (resolved && typeof resolved === "object") {
+      if (symRelation in resolved) {
+        const us = resolved[symRelation];
+        return `${us.entity[symMeta].name}#${us.relation}`;
+      }
+      if (symMeta in resolved) return resolved[symMeta].name;
+    }
+    return "?";
+  });
+  return names.length ? names.join(" | ") : "?";
 }
 
 export async function loadSchema(): Promise<LoadedSchema> {
@@ -38,9 +51,10 @@ export async function loadSchema(): Promise<LoadedSchema> {
   const jiti = createJiti(entrypoint);
 
   const exported = (await jiti.import(entrypoint)) as Record<string, unknown>;
-  const { symMeta } = await jiti.import<{ symMeta: symbol }>(
-    "@mntr/core/symbols",
-  );
+  const { symMeta, symRelation } = await jiti.import<{
+    symMeta: symbol;
+    symRelation: symbol;
+  }>("@mntr/core/symbols");
 
   return {
     entrypoint,
@@ -57,6 +71,7 @@ export async function loadSchema(): Promise<LoadedSchema> {
         const meta = entity[symMeta] as {
           name: string;
           attributes: Record<string, any>;
+          relations: Record<string, any>;
         };
 
         const attributes: SchemaAttribute[] = Object.entries(
@@ -66,9 +81,11 @@ export async function loadSchema(): Promise<LoadedSchema> {
           type: dt[symMeta].type,
         }));
 
-        const relations: SchemaRelation[] = Object.keys(entity).map((key) => ({
-          name: key,
-          target: resolveRelationTarget(entity[key], symMeta),
+        const relations: SchemaRelation[] = Object.entries(
+          meta.relations ?? {},
+        ).map(([name, ref]) => ({
+          name,
+          target: describeRelationTarget(ref, symMeta, symRelation),
         }));
 
         return { name: meta.name, attributes, relations };

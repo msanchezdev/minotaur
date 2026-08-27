@@ -62,4 +62,49 @@ describe("MemoryStorage — adapter-specific", () => {
     expect(a).not.toEqual(b);
     expect(decodeZookie(a).t < decodeZookie(b).t).toBe(true);
   });
+
+  test("userset subjects round-trip and validate against declared usersets", async () => {
+    const User = entity("user");
+    const Group = entity("group", { relations: { member: User } });
+    const Org = entity("org", {
+      relations: { administrator: [User, Group.member] },
+    });
+    const schema = compileSchema({
+      entities: [User, Group, Org],
+      policies: policies(),
+    });
+    const s = new MemoryStorage();
+    await s.setSchema(schema);
+
+    // A valid userset write: acme's administrators include the eng group's members.
+    await s.writeTuples([
+      {
+        entity: { type: "org", id: "acme" },
+        relation: "administrator",
+        subject: { type: "group", id: "eng", relation: "member" },
+      },
+    ]);
+
+    const read = await s.readTuples({
+      entity: { type: "org", id: "acme" },
+      relation: "administrator",
+    });
+    expect(read).toHaveLength(1);
+    expect(read[0]!.subject).toEqual({
+      type: "group",
+      id: "eng",
+      relation: "member",
+    });
+
+    // An undeclared userset target is rejected.
+    await expect(
+      s.writeTuples([
+        {
+          entity: { type: "org", id: "acme" },
+          relation: "administrator",
+          subject: { type: "group", id: "eng", relation: "owner" },
+        },
+      ]),
+    ).rejects.toThrow(/not a valid target/);
+  });
 });

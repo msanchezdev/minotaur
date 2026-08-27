@@ -1,69 +1,54 @@
 //-----------------------------------------------------------------------------
 // Example 3: Custom Roles
 // https://play.permify.co/?s=custom-roles
-//----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
 // entity user {}
 //
 // entity role {
-//     // Defines a relation where each role can be assigned to a user.
 //     relation assignee @user
 // }
 //
 // entity dashboard {
-//     // Represents a relation where users (via their roles) can view the dashboard.
 //     relation view @role#assignee
-//     // Represents a relation where users (via their roles) can edit the dashboard.
 //     relation edit @role#assignee
 // }
 //
 // entity task {
-//     // Represents a relation where users (via their roles) can view the task.
 //     relation view @role#assignee
-//     // Represents a relation where users (via their roles) can edit the task.
 //     relation edit @role#assignee
 // }
-//----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
 
-import { policies } from "../../src";
-import { entity } from "../../src/entity";
+import { entity, policies } from "@mntr/core";
 
-export const User = entity("User");
-export const Role = entity("Role", {
+export const User = entity("user");
+
+export const Role = entity("role", {
   relations: {
     assignee: User,
   },
 });
-export const Dashboard = entity("Dashboard", {
-  relations: {
-    view: Role.assignee,
-    edit: Role.assignee,
-  },
-});
-export const Task = entity("Task", {
+
+// `@role#assignee` is a *userset* target: not "a role", but "the assignees of a
+// role". `Role.assignee` (a relation accessed on the entity) denotes it.
+export const Dashboard = entity("dashboard", {
   relations: {
     view: Role.assignee,
     edit: Role.assignee,
   },
 });
 
-// export const User = entity("User");
-// export const Role = entity("Role", {
-//   relations: {
-//     assignee: User,
-//   },
-// });
-// export const Dashboard = entity("Dashboard", {
-//   relations: {
-//     view: Role,
-//     edit: Role,
-//   },
-// });
-// export const Task = entity("Task", {
-//   relations: {
-//     view: User,
-//     edit: User,
-//   },
-// });
-//
-// export default policies()
-//   .allow(User, "view", Dashboard, { if: (_, dash) => dash.view.assignee });
+export const Task = entity("task", {
+  relations: {
+    view: Role.assignee,
+    edit: Role.assignee,
+  },
+});
+
+// Here the relation *is* the permission: granting "view" means "the actor is an
+// assignee of a role wired to this dashboard's `view`".
+export default policies()
+  .allow(User, "view", Dashboard, { if: (_, dash) => dash.view })
+  .allow(User, "edit", Dashboard, { if: (_, dash) => dash.edit })
+  .allow(User, "view", Task, { if: (_, task) => task.view })
+  .allow(User, "edit", Task, { if: (_, task) => task.edit });

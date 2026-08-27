@@ -22,6 +22,17 @@ export interface PolicySet<Rules extends AnyRule = AnyRule> {
     resource: Resource,
     options?: PolicyOptions<Actor, Action, Resource, Data>,
   ): PolicySet<Rules | Rule<Actor, Action, Resource>>;
+  deny<
+    Actor extends AnyEntity,
+    const Action extends string,
+    Resource extends AnyEntity,
+    Data extends DataTypeMap = {},
+  >(
+    actor: Actor,
+    action: Action | Action[],
+    resource: Resource,
+    options?: PolicyOptions<Actor, Action, Resource, Data>,
+  ): PolicySet<Rules | Rule<Actor, Action, Resource>>;
   readonly [symMeta]: {
     rules: AnyRule[];
   };
@@ -85,42 +96,57 @@ function createDataProxy(
 export function policies(): PolicySet {
   const rules: AnyRule[] = [];
 
+  function addRule(
+    mode: "allow" | "deny",
+    actor: AnyEntity,
+    action: string | string[],
+    resource: AnyEntity,
+    options?: {
+      data?: DataTypeMap;
+      if?: (actor: any, resource: any, ctx: any) => any;
+    },
+  ): void {
+    const actions = Array.isArray(action) ? action : [action];
+    const actorExpr = createEntityExpr(actor, {
+      type: "field",
+      on: "actor",
+      path: [],
+    });
+    const resourceExpr = createEntityExpr(resource, {
+      type: "field",
+      on: "resource",
+      path: [],
+    });
+    const data = (options?.data ?? {}) as DataTypeMap;
+    const ctx: PolicyContext<DataTypeMap> = {
+      data: createDataProxy(data) as DataTypeMapExpr<DataTypeMap>,
+    };
+
+    const conditionExpr = options?.if
+      ? options.if(actorExpr, resourceExpr, ctx)
+      : true;
+    const condition = toExpr<Expr>(conditionExpr).compile();
+
+    rules.push({
+      _: {} as any,
+      mode,
+      actor: actor[symMeta].name,
+      action: actions,
+      resource: resource[symMeta].name,
+      condition,
+      // Non-public: read by compileSchema to populate contextFields on the IR rule.
+      dataDef: data,
+    } as AnyRule & { dataDef: DataTypeMap });
+  }
+
   const builder: PolicySet = {
     [symMeta]: { rules },
     allow(actor, action, resource, options) {
-      const actions = Array.isArray(action) ? action : [action];
-      const actorExpr = createEntityExpr(actor, {
-        type: "field",
-        on: "actor",
-        path: [],
-      });
-      const resourceExpr = createEntityExpr(resource, {
-        type: "field",
-        on: "resource",
-        path: [],
-      });
-      const data = (options?.data ?? {}) as DataTypeMap;
-      const ctx: PolicyContext<DataTypeMap> = {
-        data: createDataProxy(data) as DataTypeMapExpr<DataTypeMap>,
-      };
-
-      const conditionExpr = options?.if
-        ? options.if(actorExpr as any, resourceExpr as any, ctx as any)
-        : true;
-      const condition = toExpr<Expr>(conditionExpr).compile();
-
-      rules.push({
-        _: {} as any,
-        mode: "allow",
-        actor: actor[symMeta].name,
-        action: actions,
-        resource: resource[symMeta].name,
-        condition,
-        // Non-public: read by compileSchema (MNTR-0002) to populate
-        // contextFields on the IR rule.
-        dataDef: data,
-      } as AnyRule & { dataDef: DataTypeMap });
-
+      addRule("allow", actor, action, resource, options as any);
+      return builder as any;
+    },
+    deny(actor, action, resource, options) {
+      addRule("deny", actor, action, resource, options as any);
       return builder as any;
     },
   };

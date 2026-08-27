@@ -1,40 +1,58 @@
 //-----------------------------------------------------------------------------
 // Example 10: Instagram
 // https://play.permify.co/?s=instagram
-//----------------------------------------------------------------------------
-// entity user {}
-//
+//-----------------------------------------------------------------------------
 // entity account {
-//     // users have accounts
 //     relation owner @user
-//
-//     // accounts can follow other users/accounts.
 //     relation following @user
-//
-//     // other users/accounts can follow account.
 //     relation follower @user
-//
-//     // accounts can be private or public.
 //     attribute public boolean
-//
-//     // users can view an account if they're followers, owners, or if the account is not private.
 //     action view = (owner or follower) or public
-//
 // }
-//
 // entity post {
-//     // posts are linked with accounts.
 //     relation account @account
-//
-//     // comments are limited to people followed by the parent account.
 //     attribute restricted boolean
-//
-//     // users can view the posts, if they have access to view the linked accounts.
-//     action view = account.view
-//
-//     // users can comment and like on unrestricted posts or posts by owners who follow them.
+//     action view    = account.view
 //     action comment = account.following not restricted
-//     action like = account.following not restricted
+//     action like    = account.following not restricted
 // }
 //-----------------------------------------------------------------------------
 
+import { entity, policies, t } from "@mntr/core";
+
+export const User = entity("user");
+
+export const Account = entity("account", {
+  attributes: {
+    public: t.boolean(),
+  },
+  relations: {
+    owner: User,
+    following: User,
+    follower: User,
+  },
+});
+
+export const Post = entity("post", {
+  attributes: {
+    restricted: t.boolean(),
+  },
+  relations: {
+    account: Account,
+  },
+});
+
+export default policies()
+  // `acc.public` is a boolean attribute used directly as a condition.
+  .allow(User, "view", Account, {
+    if: (_, acc) => acc.owner.or(acc.follower).or(acc.public),
+  })
+  // `view` is an action a user performs on the linked account, so `.can`.
+  .allow(User, "view", Post, {
+    if: (_, post) => post.account.can("view"),
+  })
+  // `account.following not restricted` → following.and(restricted.not())
+  // (`following` is a relation, so it dots; `restricted` is an attribute.)
+  .allow(User, ["comment", "like"], Post, {
+    if: (_, post) => post.account.following.and(post.restricted.not()),
+  });

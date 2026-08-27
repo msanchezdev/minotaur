@@ -1,5 +1,6 @@
 import type { AnyDataType, DataTypeExpr } from "../datatype";
 import { symMeta } from "../symbols";
+import { createArrayExpr } from "./array";
 import {
   createBooleanExpr,
   type BooleanExpr,
@@ -163,6 +164,8 @@ export function createFieldExpression<DT extends AnyDataType>(
       return createBooleanExpr(def) as DataTypeExpr<DT>;
     case "date":
       return createDateExpr(def) as DataTypeExpr<DT>;
+    case "array":
+      return createArrayExpr(def) as DataTypeExpr<DT>;
     default:
       throw new Error(`Invalid attribute definition: unknown type "${type}"`);
   }

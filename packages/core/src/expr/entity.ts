@@ -15,7 +15,12 @@ import {
   type FieldExprDef,
   type BooleanResolvingExpr,
 } from "./base";
-import { and as andExpr, or as orExpr, not as notExpr } from "./boolean";
+import {
+  createBooleanExpr,
+  and as andExpr,
+  or as orExpr,
+  not as notExpr,
+} from "./boolean";
 import type { BooleanExpr } from "./boolean";
 
 export type CompiledEntityExpr = CompiledFieldExpr;
@@ -62,6 +67,8 @@ export type EntityExpr<
     and(...others: BooleanResolvingExpr[]): BooleanExpr;
     or(...others: BooleanResolvingExpr[]): BooleanExpr;
     not(): BooleanExpr;
+    /** "Can the actor perform `action` on the entity at this path?" (recursive sub-check). */
+    can(action: string): BooleanExpr;
   };
 
 const baseMethods = new Set([
@@ -73,6 +80,7 @@ const baseMethods = new Set([
   "and",
   "or",
   "not",
+  "can",
 ]);
 
 export function createEntityExpr<
@@ -96,16 +104,26 @@ export function createEntityExpr<
     neq() {
       throw new Error("EntityExpr.neq() not implemented");
     },
+    // The entity expr is itself a membership predicate (it compiles to a
+    // relation `field`), so it must be the first operand of any combination —
+    // `o.member.or(o.admin)` means "member OR admin", not just "admin".
     and(...others: BooleanResolvingExpr[]) {
-      return andExpr(...others);
+      return andExpr(base, ...others);
     },
     or(...others: BooleanResolvingExpr[]) {
-      return orExpr(...others);
+      return orExpr(base, ...others);
     },
     not() {
-      // TODO(MNTR-Check-Engine): negation of a bare entity expression has
-      // no defined semantics yet; this exists for type-coherence only.
-      return notExpr(true);
+      return notExpr(base);
+    },
+    can(action: string) {
+      // `doc.org.can("admin")` → resolve the entity at this path, then check.
+      return createBooleanExpr({
+        type: "check",
+        action,
+        on: def.on,
+        path: def.path,
+      });
     },
   };
 

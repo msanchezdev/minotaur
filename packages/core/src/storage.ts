@@ -5,13 +5,21 @@ export interface EntityRef {
   id: string;
 }
 
+/**
+ * A tuple subject: either a concrete entity, or a userset `type:id#relation`
+ * (e.g. `group:eng#member` — "everyone in the eng group's member set").
+ */
+export interface SubjectRef extends EntityRef {
+  relation?: string;
+}
+
 export interface Tuple {
   entity: EntityRef;
   relation: string;
-  subject: EntityRef;
+  subject: SubjectRef;
 }
 
-export type AttributeValue = string | number | boolean | Date;
+export type AttributeValue = string | number | boolean | Date | AttributeValue[];
 
 export interface AttributeRecord {
   entity: EntityRef;

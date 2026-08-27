@@ -23,6 +23,7 @@
 //   }
 // }
 
+import type { ArrayExpr } from "./expr/array";
 import type { Expr, ExprOutput } from "./expr/base";
 import type { BooleanExpr } from "./expr/boolean";
 import type { DateExpr } from "./expr/date";
@@ -35,6 +36,8 @@ export type AnyDataType = DataType<any>;
 export interface DataType<E extends Expr> {
   [symMeta]: {
     type: string;
+    /** element type when `type` is "array". */
+    element?: string;
   };
 }
 
@@ -86,9 +89,18 @@ function date(): DataType<DateExpr> {
   };
 }
 
+function array<E extends AnyDataType>(
+  element: E,
+): DataType<ArrayExpr<DataTypeOutput<E>>> {
+  return {
+    [symMeta]: { type: "array", element: element[symMeta].type },
+  } as DataType<ArrayExpr<DataTypeOutput<E>>>;
+}
+
 export const t = {
   string,
   number,
   boolean,
   date,
+  array,
 };

@@ -1,115 +1,151 @@
 //-----------------------------------------------------------------------------
 // Example 8: Notion
 // https://play.permify.co/?s=notion
-//----------------------------------------------------------------------------
-// entity user {}
-//
-// entity workspace {
-//     // The owner of the workspace
-//     relation owner @user
-//     // Members of the workspace
-//     relation member @user
-//     // Guests (users with read-only access) of the workspace
-//     relation guest @user
-//     // Bots associated with the workspace
-//     relation bot @user
-//     // Admin users who have permission to manage the workspace
-//     relation admin @user
-//
-//     // Define permissions for workspace actions
-//     permission create_page = owner or member or admin
-//     permission invite_member = owner or admin
-//     permission view_workspace = owner or member or guest or bot
-//     permission manage_workspace = owner or admin
-//
-//     // Define permissions that can be inherited by child entities
-//     permission read = member or guest or bot or admin
-//     permission write = owner or admin
-// }
-//
-// entity page {
-//     // The workspace associated with the page
-//     relation workspace @workspace
-//     // The user who can write to the page
-//     relation writer @user
-//     // The user(s) who can read the page (members of the workspace or guests)
-//     relation reader @user @workspace#member @workspace#guest
-//
-//     // Define permissions for page actions
-//     permission read = reader or workspace.read
-//     permission write = writer or workspace.write
-// }
-//
-// entity database {
-//     // The workspace associated with the database
-//     relation workspace @workspace
-//     // The user who can edit the database
-//     relation editor @user
-//     // The user(s) who can view the database (members of the workspace or guests)
-//     relation viewer @user @workspace#member @workspace#guest
-//
-//     // Define permissions for database actions
-//     permission read = viewer or workspace.read
-//     permission write = editor or workspace.write
-//     permission create = editor or workspace.write
-//     permission delete = editor or workspace.write
-// }
-//
-// entity block {
-//     // The page associated with the block
-//     relation page @page
-//     // The database associated with the block
-//
-//     relation database @database
-//     // The user who can edit the block
-//     relation editor @user
-//     // The user(s) who can comment on the block (readers of the parent object)
-//     relation commenter @user @page#reader
-//
-//     // Define permissions for block actions
-//     permission read = database.read or commenter
-//     permission write = editor or database.write
-//     permission comment = commenter
-// }
-//
-// entity comment {
-//     // The block associated with the comment
-//     relation block @block
-//
-//     // The author of the comment
-//     relation author @user
-//
-//     // Define permissions for comment actions
-//     permission read = block.read
-//     permission write = author
-// }
-//
-// entity template {
-// // The workspace associated with the template
-//     relation workspace @workspace
-//     // The user who creates the template
-//     relation creator @user
-//
-//     // The user(s) who can view the page (members of the workspace or guests)
-//     relation viewer @user @workspace#member @workspace#guest
-//
-//     // Define permissions for template actions
-//     permission read = viewer or workspace.read
-//     permission write = creator or workspace.write
-//     permission create = creator or workspace.write
-//     permission delete = creator or workspace.write
-// }
-//
-// entity integration {
-//     // The workspace associated with the integration
-//     relation workspace @workspace
-//
-//     // The owner of the integration
-//     relation owner @user
-//
-//     // Define permissions for integration actions
-//     permission read = workspace.read
-//     permission write = owner or workspace.write
-// }
+//-----------------------------------------------------------------------------
+// workspace: relations owner/member/guest/bot/admin @user
+//            permission read  = member or guest or bot or admin
+//            permission write = owner or admin   (+ create_page/invite_member/…)
+// page:      relation reader @user @workspace#member @workspace#guest
+//            permission read  = reader or workspace.read
+//            permission write = writer or workspace.write
+// database:  permission read  = viewer or workspace.read
+//            permission write/create/delete = editor or workspace.write
+// block:     relation commenter @user @page#reader
+//            permission read    = database.read or commenter
+//            permission write   = editor or database.write
+//            permission comment = commenter
+// comment:   permission read = block.read ; permission write = author
+// template / integration: workspace.read|write variants
+// (full schema: https://play.permify.co/?s=notion)
 //-----------------------------------------------------------------------------
 
+import { entity, policies } from "@mntr/core";
+
+export const User = entity("user");
+
+export const Workspace = entity("workspace", {
+  relations: {
+    owner: User,
+    member: User,
+    guest: User,
+    bot: User,
+    admin: User,
+  },
+});
+
+// `@workspace#member` / `@workspace#guest` are userset targets → Workspace.member / .guest
+export const Page = entity("page", {
+  relations: {
+    workspace: Workspace,
+    writer: User,
+    reader: [User, Workspace.member, Workspace.guest],
+  },
+});
+
+export const Database = entity("database", {
+  relations: {
+    workspace: Workspace,
+    editor: User,
+    viewer: [User, Workspace.member, Workspace.guest],
+  },
+});
+
+export const Block = entity("block", {
+  relations: {
+    page: Page,
+    database: Database,
+    editor: User,
+    commenter: [User, Page.reader],
+  },
+});
+
+export const Comment = entity("comment", {
+  relations: {
+    block: Block,
+    author: User,
+  },
+});
+
+export const Template = entity("template", {
+  relations: {
+    workspace: Workspace,
+    creator: User,
+    viewer: [User, Workspace.member, Workspace.guest],
+  },
+});
+
+export const Integration = entity("integration", {
+  relations: {
+    workspace: Workspace,
+    owner: User,
+  },
+});
+
+// Deepest cross-entity chaining in the set: comment.read → block.read →
+// database.read → workspace.read (three `.can` hops). Good stress test for the
+// engine's recursion + cycle handling.
+export default policies()
+  // workspace
+  .allow(User, "create_page", Workspace, {
+    if: (_, ws) => ws.owner.or(ws.member).or(ws.admin),
+  })
+  .allow(User, "invite_member", Workspace, {
+    if: (_, ws) => ws.owner.or(ws.admin),
+  })
+  .allow(User, "view_workspace", Workspace, {
+    if: (_, ws) => ws.owner.or(ws.member).or(ws.guest).or(ws.bot),
+  })
+  .allow(User, "manage_workspace", Workspace, {
+    if: (_, ws) => ws.owner.or(ws.admin),
+  })
+  .allow(User, "read", Workspace, {
+    if: (_, ws) => ws.member.or(ws.guest).or(ws.bot).or(ws.admin),
+  })
+  .allow(User, "write", Workspace, {
+    if: (_, ws) => ws.owner.or(ws.admin),
+  })
+  // page
+  .allow(User, "read", Page, {
+    if: (_, page) => page.reader.or(page.workspace.can("read")),
+  })
+  .allow(User, "write", Page, {
+    if: (_, page) => page.writer.or(page.workspace.can("write")),
+  })
+  // database
+  .allow(User, "read", Database, {
+    if: (_, db) => db.viewer.or(db.workspace.can("read")),
+  })
+  .allow(User, ["write", "create", "delete"], Database, {
+    if: (_, db) => db.editor.or(db.workspace.can("write")),
+  })
+  // block
+  .allow(User, "read", Block, {
+    if: (_, block) => block.database.can("read").or(block.commenter),
+  })
+  .allow(User, "write", Block, {
+    if: (_, block) => block.editor.or(block.database.can("write")),
+  })
+  .allow(User, "comment", Block, {
+    if: (_, block) => block.commenter,
+  })
+  // comment
+  .allow(User, "read", Comment, {
+    if: (_, comment) => comment.block.can("read"),
+  })
+  .allow(User, "write", Comment, {
+    if: (_, comment) => comment.author,
+  })
+  // template
+  .allow(User, "read", Template, {
+    if: (_, tpl) => tpl.viewer.or(tpl.workspace.can("read")),
+  })
+  .allow(User, ["write", "create", "delete"], Template, {
+    if: (_, tpl) => tpl.creator.or(tpl.workspace.can("write")),
+  })
+  // integration
+  .allow(User, "read", Integration, {
+    if: (_, int) => int.workspace.can("read"),
+  })
+  .allow(User, "write", Integration, {
+    if: (_, int) => int.owner.or(int.workspace.can("write")),
+  });

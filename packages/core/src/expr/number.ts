@@ -8,6 +8,7 @@ import {
   type LiteralExprDef,
   type NumberResolvingExpr,
 } from "./base";
+import type { ArrayExpr } from "./array";
 import { createBooleanExpr, type BooleanExpr } from "./boolean";
 
 export type CompiledNumberExpr =
@@ -22,6 +23,8 @@ export interface NumberExpr
   gte(value: NumberResolvingExpr): BooleanExpr;
   lt(value: NumberResolvingExpr): BooleanExpr;
   lte(value: NumberResolvingExpr): BooleanExpr;
+  /** Membership: is this value an element of `set`? */
+  in(set: ArrayExpr<number>): BooleanExpr;
 }
 
 export function createNumberExpr(def: NumberExprDef): NumberExpr {
@@ -81,6 +84,9 @@ export function createNumberExpr(def: NumberExprDef): NumberExpr {
         left: expr,
         right: toExpr(value),
       });
+    },
+    in(set) {
+      return createBooleanExpr({ type: "in", value: expr, set: toExpr(set) });
     },
   };
 

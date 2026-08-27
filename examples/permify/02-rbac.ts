@@ -5,32 +5,25 @@
 // entity user {}
 //
 // entity organization {
-//
 //     // roles
 //     relation admin @user
 //     relation member @user
 //     relation manager @user
 //     relation agent @user
 //
-//     // organization files access permissions
-//     permission view_files = admin or manager or (member not agent)
-//     permission delete_file = admin
-//
-//     // vendor files access permissions
-//     permission view_vendor_files = admin or manager or agent
+//     permission view_files         = admin or manager or (member not agent)
+//     permission delete_file        = admin
+//     permission view_vendor_files  = admin or manager or agent
 //     permission delete_vendor_file = agent
-//
 // }
 //-----------------------------------------------------------------------------
 
-import { or } from "../../src";
-import { entity } from "../../src/entity";
-import { policies } from "../../src/policies";
+import { entity, or, policies } from "@mntr/core";
 
-export const User = entity("User");
-export const Organization = entity("Organization", {
+export const User = entity("user");
+
+export const Organization = entity("organization", {
   relations: {
-    // Roles
     admin: User,
     member: User,
     manager: User,
@@ -39,7 +32,7 @@ export const Organization = entity("Organization", {
 });
 
 export default policies()
-  // Organization files access permissions
+  // `member not agent`  →  member.and(agent.not())   (exclusion)
   .allow(User, "view_files", Organization, {
     if: (_, { admin, manager, member, agent }) =>
       or(admin, manager, member.and(agent.not())),
@@ -47,9 +40,8 @@ export default policies()
   .allow(User, "delete_file", Organization, {
     if: (_, org) => org.admin,
   })
-  // Vendor files access permissions
   .allow(User, "view_vendor_files", Organization, {
-    if: (_, org) => org.admin.or(org.manager).or(org.agent),
+    if: (_, org) => or(org.admin, org.manager, org.agent),
   })
   .allow(User, "delete_vendor_file", Organization, {
     if: (_, org) => org.agent,

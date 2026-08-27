@@ -21,7 +21,9 @@ export type CompiledBooleanExpr =
   | CompiledLteExpr
   | CompiledAndExpr
   | CompiledOrExpr
-  | CompiledNotExpr;
+  | CompiledNotExpr
+  | CompiledCheckExpr
+  | CompiledInExpr;
 
 export type BooleanExprDef =
   | LiteralExprDef<boolean>
@@ -34,7 +36,14 @@ export type BooleanExprDef =
   | { type: "gt"; left: Expr; right: Expr } // GtExpr
   | { type: "gte"; left: Expr; right: Expr } // GteExpr
   | { type: "lt"; left: Expr; right: Expr } // LtExpr
-  | { type: "lte"; left: Expr; right: Expr }; // LteExpr
+  | { type: "lte"; left: Expr; right: Expr } // LteExpr
+  | {
+      type: "check"; // CheckExpr — `target.can(action)`
+      action: string;
+      on: "actor" | "resource" | "context";
+      path: string[];
+    }
+  | { type: "in"; value: Expr; set: Expr }; // InExpr — `value.in(array)`
 
 export interface BooleanExpr
   extends Expr<ExprInternals<boolean, boolean, CompiledBooleanExpr>> {
@@ -52,6 +61,10 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
           return def.value;
         case "field":
           throw new Error("Field accessors are not evaluable at compile time");
+        case "check":
+          throw new Error("check() is not evaluable at compile time");
+        case "in":
+          throw new Error("in() is not evaluable at compile time");
         case "and":
           return def.conditions.every((condition) => condition.get());
         case "or":
@@ -88,6 +101,19 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
           return { type: "literal", value: def.value };
         case "field":
           return { type: "field", on: def.on, path: def.path };
+        case "check":
+          return {
+            type: "check",
+            action: def.action,
+            on: def.on,
+            path: def.path,
+          };
+        case "in":
+          return {
+            type: "in",
+            value: def.value.compile(),
+            set: def.set.compile(),
+          };
         case "and":
           return {
             type: "and",
@@ -226,6 +252,19 @@ export function or(...conditions: BooleanResolvingExpr[]) {
 export interface CompiledNotExpr {
   type: "not";
   condition: CompiledBooleanExpr;
+}
+
+export interface CompiledCheckExpr {
+  type: "check";
+  action: string;
+  on: "actor" | "resource" | "context";
+  path: string[];
+}
+
+export interface CompiledInExpr {
+  type: "in";
+  value: CompiledExpr;
+  set: CompiledExpr;
 }
 
 export function not(condition: BooleanResolvingExpr) {

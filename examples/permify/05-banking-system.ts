@@ -1,34 +1,24 @@
 //-----------------------------------------------------------------------------
 // Example 5: Banking System
 // https://play.permify.co/?s=banking-system
-//----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
 // entity user {}
 //
 // entity account {
-//
-//     // Defines a relation where an account has an owner of type 'user'.
 //     relation owner @user
-//
-//     // Attribute to store the balance information of the account.
 //     attribute balance integer
-//
-//     // Permission to withdraw from an account.
-//     // A user can withdraw from an account if the requested amount is less than or equal to the current balance,
-//     // the requested amount is less than or equal to 5000, and the user is the owner of the account.
 //     permission withdraw = check_balance(balance) and owner
 // }
 //
-// // Rule to verify if a withdrawal is possible.
-// // The withdrawal is allowed if the current balance can cover the requested amount,
-// // and if the requested amount doesn't exceed a limit of 5000.
 // rule check_balance(balance integer) {
 //     (balance >= context.data.amount) && (context.data.amount <= 5000)
 // }
-//----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
 
-import { t, policies, entity } from "../../src";
+import { entity, fn, policies, t } from "@mntr/core";
 
 export const User = entity("user");
+
 export const Account = entity("account", {
   attributes: {
     balance: t.number(),
@@ -38,20 +28,18 @@ export const Account = entity("account", {
   },
 });
 
+// Entities are params now; the function reads `balance` off the account it's
+// handed and takes the request `amount` as a plain value.
+const checkBalance = fn.define({
+  name: "check_balance",
+  params: { account: Account, amount: t.number() },
+  body: ({ account, amount }) => account.balance.gte(amount).and(amount.lte(5000)),
+});
+
 export default policies()
   .allow(User, "create", Account)
   .allow(User, "withdraw", Account, {
-    data: {
-      amount: t.number(),
-    },
+    data: { amount: t.number() },
     if: (_, acc, { data }) =>
-      acc.owner.and(acc.balance.gte(data.amount).and(data.amount.lte(5000))),
+      checkBalance({ account: acc, amount: data.amount }).and(acc.owner),
   });
-
-// export default policies().allow(User, "withdraw", Account, {
-//   data: {
-//     amount: attr.number(),
-//   },
-//   if: (_, acc, { data }) =>
-//     acc.owner.and(acc.balance.gte(data.amount).and(data.amount.lte(5000))),
-// });

@@ -7,7 +7,8 @@ import {
   type FieldExprDef,
   type LiteralExprDef,
 } from "./base";
-import { createBooleanExpr } from "./boolean";
+import type { ArrayExpr } from "./array";
+import { createBooleanExpr, type BooleanExpr } from "./boolean";
 
 export type CompiledStringExpr =
   | CompiledLiteralExpr<string>
@@ -15,6 +16,8 @@ export type CompiledStringExpr =
 
 export interface StringExpr
   extends Expr<ExprInternals<string, string, CompiledStringExpr>> {
+  /** Membership: is this value an element of `set`? */
+  in(set: ArrayExpr<string>): BooleanExpr;
   // length(): NumberExpr;
   // contains(substring: string | StringExpr): BooleanExpr;
   // startsWith(prefix: string | StringExpr): BooleanExpr;
@@ -57,6 +60,9 @@ export function createStringExpr(def: StringExprDef): StringExpr {
         left: expr,
         right: toExpr(value),
       });
+    },
+    in(set) {
+      return createBooleanExpr({ type: "in", value: expr, set: toExpr(set) });
     },
   };
 

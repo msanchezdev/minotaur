@@ -1,7 +1,12 @@
 import { describe, test, expect, expectTypeOf } from "bun:test";
-import { entity, getEntityMeta, getEntityName } from "../src/entity";
+import {
+  entity,
+  getEntityMeta,
+  getEntityName,
+  isRelationRef,
+} from "../src/entity";
 import { t } from "../src/datatype";
-import { symMeta } from "../src/symbols";
+import { symMeta, symRelation } from "../src/symbols";
 
 describe("entity", function () {
   test("name and attributes via [symMeta]", () => {
@@ -19,7 +24,7 @@ describe("entity", function () {
   });
 
   describe("Relations", () => {
-    test("direct entity ref resolves to the entity", () => {
+    test("accessing a relation yields a single-hop userset reference", () => {
       const User = entity("user");
       const Folder = entity("folder", {
         relations: {
@@ -27,60 +32,27 @@ describe("entity", function () {
         },
       });
 
-      expect(Folder).toHaveProperty("owner");
-      expect((Folder as any).owner).toBe(User);
+      const ref = (Folder as any).owner;
+      expect(isRelationRef(ref)).toBe(true);
+      expect(ref[symRelation]).toEqual({ entity: Folder, relation: "owner" });
     });
 
-    test("array of one entity unwraps to that entity", () => {
+    test("userset reference is cached", () => {
       const User = entity("user");
       const Folder = entity("folder", {
-        relations: {
-          owner: [User],
-        },
+        relations: { owner: User },
       });
 
-      expect((Folder as any).owner).toBe(User);
+      expect((Folder as any).owner).toBe((Folder as any).owner);
     });
 
-    test("array of multiple entities returns a union with .as()", () => {
+    test("a second hop on a userset reference throws (no multi-hop targets)", () => {
       const User = entity("user");
-      const Service = entity("service");
-      const Folder = entity("folder", {
-        relations: {
-          owner: [User, Service],
-        },
-      });
+      const Org = entity("org", { relations: { owner: User } });
+      const Folder = entity("folder", { relations: { org: Org } });
 
-      const owner = (Folder as any).owner;
-      expect(owner).toHaveProperty("as");
-      expect(typeof owner.as).toBe("function");
-    });
-
-    test("function thunk is invoked on access", () => {
-      const Folder = entity("folder", {
-        relations: {
-          parent: (): any => Folder,
-        },
-      });
-
-      expect((Folder as any).parent).toBe(Folder);
-    });
-
-    test("relation result is cached", () => {
-      let calls = 0;
-      const User = entity("user");
-      const Folder = entity("folder", {
-        relations: {
-          owner: () => {
-            calls += 1;
-            return User;
-          },
-        },
-      });
-
-      void (Folder as any).owner;
-      void (Folder as any).owner;
-      expect(calls).toBe(1);
+      // `Folder.org` is the org userset; `.owner` would be a multi-hop target.
+      expect(() => (Folder as any).org.owner).toThrow(/multi-hop/i);
     });
   });
 

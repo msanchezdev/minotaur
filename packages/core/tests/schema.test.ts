@@ -75,17 +75,38 @@ describe("compileSchema()", () => {
     expect(schema.entities.org!.relations.admin).toEqual({
       name: "admin",
       targets: ["user"],
+      usersets: [],
       lazy: false,
     });
     expect(schema.entities.doc!.relations.owner).toEqual({
       name: "owner",
       targets: ["user", "bot"],
+      usersets: [],
       lazy: false,
     });
     expect(schema.entities.folder!.relations.parent).toEqual({
       name: "parent",
       targets: ["folder"],
+      usersets: [],
       lazy: true,
+    });
+  });
+
+  test("captures single-hop userset targets (@entity#relation)", () => {
+    const User = entity("user");
+    const Group = entity("group", { relations: { member: User } });
+    const Doc = entity("doc", {
+      relations: { viewer: [User, Group.member] },
+    });
+    const schema = compileSchema({
+      entities: [User, Group, Doc],
+      policies: policies(),
+    });
+    expect(schema.entities.doc!.relations.viewer).toEqual({
+      name: "viewer",
+      targets: ["user"],
+      usersets: [{ entity: "group", relation: "member" }],
+      lazy: false,
     });
   });
 
@@ -152,6 +173,18 @@ describe("compileSchema() validation", () => {
     expect(() =>
       compileSchema({ entities: [User, Doc], policies: set }),
     ).toThrow(/empty action list/);
+  });
+
+  test("throws when a .can() references an undefined action", () => {
+    const User = entity("user");
+    const Org = entity("org", { relations: { admin: User } });
+    const Doc = entity("doc", { relations: { org: Org } });
+    const set = policies().allow(User, "view", Doc, {
+      if: (_, d) => (d as any).org.can("nonexistent"),
+    });
+    expect(() =>
+      compileSchema({ entities: [User, Org, Doc], policies: set }),
+    ).toThrow(/no rule defines action 'nonexistent' on 'org'/);
   });
 
   test("throws when a rule's actor or resource is not in the schema", () => {

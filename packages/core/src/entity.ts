@@ -1,6 +1,5 @@
 import type { DataTypeMap } from "./datatype";
-import type { BooleanResolvingExpr } from "./expr";
-import { symMeta } from "./symbols";
+import { symMeta, symRelation } from "./symbols";
 
 // --- Entity ---------------
 
@@ -30,63 +29,54 @@ export interface EntityMeta<
   relations: Relations;
 }
 
-export type AnyEntityRef =
-  | AnyEntity
-  | (() => AnyEntity)
-  | (AnyEntity | (() => AnyEntity))[];
-
-export type UnwrapEntityRef<T extends AnyEntityRef> =
-  T extends readonly (infer Item)[]
-    ? [Item] extends [() => infer E]
-      ? E extends AnyEntity
-        ? EntityUnion<E>
-        : never
-      : [Item] extends [AnyEntity]
-        ? EntityUnion<Item>
-        : never
-    : T extends () => infer E
-      ? E extends AnyEntity
-        ? E
-        : never
-      : T;
-
-export type UnwrapEntity<T extends AnyEntityRef> = UnwrapEntityRef<T>;
-
-export type IsUnionRef<Ref extends AnyEntityRef> = Ref extends readonly any[]
-  ? Ref["length"] extends 0
-    ? false
-    : Ref["length"] extends 1
-      ? false
-      : true
-  : false;
-
-export interface EntityUnion<U extends AnyEntity> {
-  as: EntityUnionDiscriminator<U>;
+// --- Userset reference ---------------
+// Accessing a relation on an entity (e.g. `Group.member`) yields a single-hop
+// userset reference — "the subjects of group#member" — usable as a relation
+// target. Multi-hop (`Group.member.x`) is intentionally unsupported: express
+// the traversal in a policy condition instead.
+export interface RelationRef {
+  readonly [symRelation]: { entity: AnyEntity; relation: string };
 }
 
-export type EntityUnionDiscriminator<U extends AnyEntity> = <
-  Branches extends {
-    [K in U[typeof symMeta]["name"]]:
-      | boolean
-      | ((
-          entity: Extract<
-            U,
-            {
-              [symMeta]: { name: K };
-            }
-          >,
-        ) => BooleanResolvingExpr);
-  },
->(
-  branches: Branches,
-) => BooleanResolvingExpr;
+export function isRelationRef(value: unknown): value is RelationRef {
+  return (
+    value != null &&
+    typeof value === "object" &&
+    (value as { [symRelation]?: unknown })[symRelation] !== undefined
+  );
+}
+
+export type AnyEntityRef =
+  | AnyEntity
+  | RelationRef
+  | (() => AnyEntity | RelationRef)
+  | (AnyEntity | RelationRef | (() => AnyEntity | RelationRef))[];
+
+// A polymorphic relation (`[User, Bot]`) unwraps to the union of its entity
+// types. Polymorphic relations are identity-only in conditions: usable as a
+// boolean (`folder.owner`), but type-specific attribute access is not offered —
+// model that with monomorphic relations or per-actor-type policies instead.
+export type UnwrapEntityRef<T extends AnyEntityRef> =
+  T extends readonly (infer Item)[]
+    ? Item extends AnyEntityRef
+      ? UnwrapEntityRef<Item>
+      : never
+    : T extends () => infer E
+      ? E extends AnyEntityRef
+        ? UnwrapEntityRef<E>
+        : never
+      : T extends AnyEntity
+        ? T
+        : never;
+
+export type UnwrapEntity<T extends AnyEntityRef> = UnwrapEntityRef<T>;
 
 // --- Relation ---------------
 
 export type RelationMap = Record<string, AnyEntityRef>;
 
 export type EntityRelations<Relations extends RelationMap> = {
-  [K in keyof Relations & string]: UnwrapEntityRef<Relations[K]>;
+  [K in keyof Relations & string]: RelationRef;
 };
 
 // ---- Implementation ---------------
@@ -117,57 +107,57 @@ export function entity<
     Object.defineProperty(target, relationName, {
       enumerable: true,
       configurable: false,
-      get: createRelationGetter(relations[relationName]!),
+      get: createRelationRefGetter(target, relationName),
     });
   }
 
   return target;
 }
 
-function createRelationGetter(ref: AnyEntityRef): () => unknown {
-  let cached: unknown;
-  let resolved = false;
-
+function createRelationRefGetter(
+  entity: AnyEntity,
+  relation: string,
+): () => RelationRef {
+  let cached: RelationRef | undefined;
   return function get() {
-    if (resolved) return cached;
-    cached = resolveRelationValue(ref);
-    resolved = true;
+    if (!cached) cached = createRelationRef(entity, relation);
     return cached;
   };
 }
 
-function resolveRelationValue(ref: AnyEntityRef): unknown {
-  if (typeof ref === "function") return ref();
-  if (Array.isArray(ref)) {
-    const entries = ref.map((item) =>
-      typeof item === "function" ? item() : item,
-    );
-    if (entries.length === 1) return entries[0];
-    return createEntityUnion(entries);
-  }
-  return ref;
-}
-
-function createEntityUnion(entities: AnyEntity[]): EntityUnion<AnyEntity> {
-  return {
-    as(branches: any): any {
-      // TODO(MNTR-Check-Engine): wire discriminator branches into the
-      // condition tree. For now we just return whichever branch literal
-      // is provided, so type-checks pass at runtime.
-      void entities;
-      void branches;
-      return true;
+function createRelationRef(entity: AnyEntity, relation: string): RelationRef {
+  const meta = { entity, relation };
+  return new Proxy({ [symRelation]: meta } as RelationRef, {
+    get(_target, prop) {
+      if (prop === symRelation) return meta;
+      if (typeof prop === "symbol") return undefined;
+      // A string property here is an attempted second hop (e.g. Group.member.x).
+      throw new Error(
+        `Multi-hop userset targets are not supported: ` +
+          `'${entity[symMeta].name}.${relation}.${String(prop)}'. ` +
+          `Express the traversal in a policy condition instead.`,
+      );
     },
-  };
+  });
 }
 
 export function resolveEntityRef(ref: AnyEntityRef): AnyEntity {
-  if (typeof ref === "function") return ref();
-  if (Array.isArray(ref)) {
-    const first = ref[0]!;
-    return typeof first === "function" ? first() : first;
+  return resolveRef(ref, new Set());
+}
+
+function resolveRef(ref: AnyEntityRef, seen: Set<string>): AnyEntity {
+  if (typeof ref === "function") return resolveRef(ref(), seen);
+  if (Array.isArray(ref)) return resolveRef(ref[0]!, seen);
+  if (isRelationRef(ref)) {
+    const { entity, relation } = ref[symRelation];
+    const key = `${entity[symMeta].name}#${relation}`;
+    // A userset whose own target loops back on itself resolves to its entity.
+    if (seen.has(key)) return entity;
+    seen.add(key);
+    const targetRef = entity[symMeta].relations[relation] as AnyEntityRef;
+    return resolveRef(targetRef, seen);
   }
-  return ref;
+  return ref as AnyEntity;
 }
 
 export function getEntityName(ref: AnyEntityRef): string {
