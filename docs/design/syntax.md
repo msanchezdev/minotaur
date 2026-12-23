@@ -180,6 +180,10 @@ if: (_, acc, { data }) => acc.balance.gte(data.amount)
 if: (actor) => actor.trust_level.gte(3)            // actor attributes too
 ```
 
+An attribute that was never set is *unknown*, and missing information denies:
+`org.suspended.not()` doesn't grant until `suspended` is set to `false`, and a
+`deny` on `org.suspended` applies until then. See `check-semantics.md` §7.
+
 ### 4.4 Operators
 
 Boolean combinators (methods, or standalone for readability):

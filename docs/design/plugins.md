@@ -112,7 +112,7 @@ Resolution is **lazy and async**, driven by the engine as it walks the IR:
 - **Short-circuits** — an `or` already true never calls the flag; an `and`
   already false never does.
 - **Fail-closed** — a resolver that throws or returns absent makes the call
-  evaluate to its type's "absent" (→ `false` for booleans), surfaced via explain,
+  evaluate to its type's "absent" (→ unknown for booleans), surfaced via explain,
   never a crash (`check-semantics.md` §7).
 - Args may be literals *or* expressions (`flagEnabled(ctx.data.tier)`), which is
   why resolution is lazy rather than batch-prefetched. (Batch is a later

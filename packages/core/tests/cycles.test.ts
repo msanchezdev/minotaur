@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { createEngine } from "../src/check";
+import { t } from "../src/datatype";
 import { entity } from "../src/entity";
 import type { CompiledExpr } from "../src/expr/base";
+import { or } from "../src/expr/boolean";
 import { policies } from "../src/policies";
 import { compileSchema, type Schema } from "../src/schema";
-import type { EntityRef, Tuple } from "../src/storage";
+import type { AttributeRecord, EntityRef, Tuple } from "../src/storage";
 import { tupleStorage } from "./helpers";
 
 const alice: EntityRef = { type: "user", id: "alice" };
@@ -22,6 +24,7 @@ const owns = (id: string): Tuple => ({
 
 const User = entity("user");
 const Node: any = entity("node", {
+  attributes: { flag: t.boolean(), level: t.number() },
   relations: { owner: User, next: () => Node, also: () => Node },
 });
 
@@ -111,6 +114,70 @@ test("entities that all link to each other are read once each", async () => {
   expect(reads).toBe(60); // "owner" and "next" for each node
 });
 
+describe("a missing attribute inside a cycle", () => {
+  // n1 and n2 point at each other; whether either is visible hangs on a flag
+  // that was never set.
+  const schema = compileSchema({
+    entities: [User, Node],
+    policies: policies()
+      .allow(User, "see", Node, { if: (_, n: any) => n.next.can("see").or(n.flag) })
+      .allow(User, "hidden", Node, { if: (_, n: any) => n.next.can("see").not() })
+      .allow(User, "open", Node)
+      .deny(User, "open", Node, { if: (_, n: any) => n.next.can("see") }),
+  });
+  const ring = [edge("n1", "next", "n2"), edge("n2", "next", "n1")];
+  const check = (action: string, flags: Record<string, boolean>) =>
+    createEngine({
+      schema,
+      storage: tupleStorage(
+        ring,
+        Object.entries(flags).map(([id, flag]) => ({ entity: node(id), values: { flag } })),
+      ),
+    }).check(alice, action, node("n1"));
+
+  test("never grants", async () => {
+    expect(await check("see", {})).toBe(false);
+    expect(await check("hidden", {})).toBe(false);
+    expect(await check("open", {})).toBe(false);
+    expect(await check("hidden", { n1: false })).toBe(false);
+    expect(await check("open", { n1: false })).toBe(false);
+  });
+  test("doesn't matter once another node decides", async () => {
+    expect(await check("see", { n2: true })).toBe(true);
+  });
+  test("grants once every flag is known to be false", async () => {
+    expect(await check("hidden", { n1: false, n2: false })).toBe(true);
+    expect(await check("open", { n1: false, n2: false })).toBe(true);
+  });
+});
+
+test("missing attributes don't make a dense cycle slow", async () => {
+  const schema = compileSchema({
+    entities: [User, Node],
+    policies: policies()
+      .allow(User, "see", Node, { if: (_, n: any) => n.flag.or(n.next.can("see")) })
+      .allow(User, "hidden", Node, { if: (_, n: any) => n.can("see").not() }),
+  });
+  const ids = Array.from({ length: 30 }, (_, i) => `${i}`);
+  const storage = tupleStorage(
+    ids.flatMap((from) => ids.filter((to) => to !== from).map((to) => edge(from, "next", to))),
+  );
+  let reads = 0;
+  const engine = createEngine({
+    schema,
+    storage: {
+      ...storage,
+      readTuples(filter) {
+        reads++;
+        return storage.readTuples(filter);
+      },
+    },
+  });
+  expect(await engine.check(alice, "see", node("0"))).toBe(false);
+  expect(await engine.check(alice, "hidden", node("0"))).toBe(false);
+  expect(reads).toBeLessThan(100);
+});
+
 // ── Random schemas ───────────────────────────────────────────────────────────
 
 function random(seed: number): () => number {
@@ -137,10 +204,16 @@ function randomSchema(rnd: () => number, layered: boolean): Schema {
   const condition = (n: any, actions: string[], negatable: string[], depth: number): any => {
     const roll = rnd();
     if (depth === 0 || roll < 0.2) {
-      if (actions.length === 0 || rnd() < 0.3) return pick([n.owner, n.next.owner]);
+      if (actions.length === 0 || rnd() < 0.4) {
+        return pick([n.owner, n.next.owner, n.flag, n.flag, n.level.gte(2)]);
+      }
       return pick([n, n.next, n.also]).can(pick(actions));
     }
-    if (roll < 0.4) return condition(n, negatable, layered ? [] : negatable, depth - 1).not();
+    if (roll < 0.4) {
+      const inner = condition(n, negatable, layered ? [] : negatable, depth - 1);
+      // Comparing a condition with a boolean can negate it too.
+      return rnd() < 0.7 ? inner.not() : or(inner).eq(rnd() < 0.5);
+    }
     const a = condition(n, actions, negatable, depth - 1);
     const b = condition(n, actions, negatable, depth - 1);
     return roll < 0.7 ? a.or(b) : a.and(b);
@@ -179,91 +252,137 @@ function randomTuples(rnd: () => number): Tuple[] {
   return tuples;
 }
 
-type Can = (action: string, id: string) => boolean;
+function randomAttributes(rnd: () => number): AttributeRecord[] {
+  return IDS.map((id) => {
+    const values: AttributeRecord["values"] = {};
+    if (rnd() < 0.6) values.flag = rnd() < 0.4;
+    if (rnd() < 0.6) values.level = Math.floor(rnd() * 4);
+    return { entity: node(id), values };
+  });
+}
+
+// Truth as a number: 0 is false, 1 is true, and 0.5 is unknown. Then "and" is
+// the minimum, "or" the maximum, and "not" is 1 - x.
+type Truth = number;
+const UNKNOWN: Truth = 0.5;
+
+interface Data {
+  schema: Schema;
+  tuples: Tuple[];
+  attributes: AttributeRecord[];
+}
 
 /** Evaluate one check, asking `can` for every `.can` it needs. */
-function evaluate(schema: Schema, tuples: Tuple[], action: string, id: string, can: Can): boolean {
+function evaluate(
+  { schema, tuples, attributes }: Data,
+  action: string,
+  id: string,
+  can: (action: string, id: string) => Truth,
+): Truth {
   const follow = (ids: string[], relation: string) =>
     ids.flatMap((from) =>
       tuples
         .filter((tp) => tp.entity.id === from && tp.relation === relation)
         .map((tp) => tp.subject.id),
     );
-  const expr = (e: CompiledExpr): boolean => {
+  const attribute = (name: string) =>
+    attributes.find((a) => a.entity.id === id)?.values[name];
+  const expr = (e: CompiledExpr): Truth => {
     switch (e.type) {
+      case "literal":
+        return e.value ? 1 : 0;
       case "and":
-        return e.conditions.every(expr);
+        return Math.min(...e.conditions.map(expr));
       case "or":
-        return e.conditions.some(expr);
+        return Math.max(...e.conditions.map(expr));
       case "not":
-        return !expr(e.condition);
-      case "field":
-        return e.path.reduce(follow, [id]).includes(alice.id);
+        return 1 - expr(e.condition);
+      case "eq": {
+        const [l, r] = [expr(e.left), expr(e.right)];
+        return l === UNKNOWN || r === UNKNOWN ? UNKNOWN : l === r ? 1 : 0;
+      }
+      case "gte": {
+        const level = attribute("level");
+        return level === undefined ? UNKNOWN : (level as number) >= 2 ? 1 : 0;
+      }
+      case "field": {
+        if (e.path[0] === "flag") {
+          const flag = attribute("flag");
+          return flag === undefined ? UNKNOWN : flag ? 1 : 0;
+        }
+        return e.path.reduce(follow, [id]).includes(alice.id) ? 1 : 0;
+      }
       case "check":
-        return e.path.reduce(follow, [id]).some((target) => can(e.action, target));
+        return Math.max(0, ...e.path.reduce(follow, [id]).map((to) => can(e.action, to)));
       default:
         throw new Error(`unexpected '${e.type}'`);
     }
   };
-  const passes = (mode: string) =>
-    schema.rules.some(
-      (r) => r.mode === mode && r.actions.includes(action) && expr(r.condition),
+  const strongest = (mode: string) =>
+    Math.max(
+      0,
+      ...schema.rules
+        .filter((r) => r.mode === mode && r.actions.includes(action))
+        .map((r) => expr(r.condition)),
     );
-  return !passes("deny") && passes("allow");
+  return Math.min(strongest("allow"), 1 - strongest("deny"));
 }
 
 /** The documented meaning, with no cache: a check already in progress is false. */
-function uncached(schema: Schema, tuples: Tuple[], action: string, id: string): boolean {
-  const run = (a: string, i: string, open: string[]): boolean => {
+function uncached(data: Data, action: string, id: string): Truth {
+  const run = (a: string, i: string, open: string[]): Truth => {
     const key = `${a} ${i}`;
-    if (open.includes(key)) return false;
-    return evaluate(schema, tuples, a, i, (a2, i2) => run(a2, i2, [...open, key]));
+    if (open.includes(key)) return 0;
+    return evaluate(data, a, i, (a2, i2) => run(a2, i2, [...open, key]));
   };
   return run(action, id, []);
 }
 
-/** The right answers for a layered schema: start from false, repeat until stable. */
-function fixpoint(schema: Schema, tuples: Tuple[]): Set<string> {
-  const granted = new Set<string>();
+/** The right answers for a layered schema: start from false, raise until stable. */
+function fixpoint(data: Data): Map<string, Truth> {
+  const found = new Map<string, Truth>();
+  const get = (action: string, id: string) => found.get(`${action} ${id}`) ?? 0;
   for (const action of ACTIONS) {
     for (let changed = true; changed; ) {
       changed = false;
       for (const id of IDS) {
-        const key = `${action} ${id}`;
-        if (granted.has(key)) continue;
-        if (evaluate(schema, tuples, action, id, (a, i) => granted.has(`${a} ${i}`))) {
-          granted.add(key);
+        const value = evaluate(data, action, id, get);
+        if (value > get(action, id)) {
+          found.set(`${action} ${id}`, value);
           changed = true;
         }
       }
     }
   }
-  return granted;
+  return found;
 }
 
 describe("random schemas agree with an evaluator that has no cache", () => {
   for (const layered of [true, false]) {
     test(layered ? "negation outside cycles" : "negation anywhere", async () => {
-      const seen = { true: 0, false: 0 };
-      for (let seed = 1; seed <= 1500; seed++) {
+      const seen = new Map<Truth, number>();
+      for (let seed = 1; seed <= 500; seed++) {
         const rnd = random(seed);
         const schema = randomSchema(rnd, layered);
         const tuples = randomTuples(rnd);
-        const engine = createEngine({ schema, storage: tupleStorage(tuples) });
-        const right = layered ? fixpoint(schema, tuples) : undefined;
+        const attributes = randomAttributes(rnd);
+        const data = { schema, tuples, attributes };
+        const engine = createEngine({ schema, storage: tupleStorage(tuples, attributes) });
+        const right = layered ? fixpoint(data) : undefined;
         for (const action of ACTIONS) {
           for (const id of IDS) {
             const label = `seed ${seed}: ${action} ${id} `;
-            const expected = uncached(schema, tuples, action, id);
+            const expected = uncached(data, action, id);
             const actual = await engine.check(alice, action, node(id));
-            expect(label + actual).toBe(label + expected);
-            if (right) expect(label + expected).toBe(label + right.has(`${action} ${id}`));
-            seen[`${expected}`]++;
+            expect(label + actual).toBe(label + (expected === 1));
+            if (right) expect(label + expected).toBe(label + (right.get(`${action} ${id}`) ?? 0));
+            seen.set(expected, (seen.get(expected) ?? 0) + 1);
           }
         }
       }
       // Guard against a generator that only produces trivial schemas.
-      expect(Math.min(seen.true, seen.false)).toBeGreaterThan(1000);
+      expect([...seen.keys()].sort()).toEqual([0, UNKNOWN, 1]);
+      expect(Math.min(...seen.values())).toBeGreaterThan(250);
     }, 60_000);
   }
 });

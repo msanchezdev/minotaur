@@ -64,8 +64,10 @@ Given `(actor.type, action, resource.type)`:
 
 ```
 allowed  =  (∃ allow rule whose condition is true)
-         ∧ ¬(∃ deny  rule whose condition is true)
+         ∧ ¬(∃ deny  rule whose condition is true or unknown)
 ```
+
+A condition is *unknown* when it depends on information that is missing (§7).
 
 - Multiple `allow`s for the same triple compose as **OR** (any pass grants).
 - **Deny overrides:** a passing `deny` revokes, regardless of allows. This is the
@@ -73,7 +75,8 @@ allowed  =  (∃ allow rule whose condition is true)
   want every allow to remember.
 
 > **[DECIDED — deny/precedence] deny-overrides** (above): permissive union of
-> allows, any matching deny wins.
+> allows, any matching deny wins, and so does a
+> deny that can't be ruled out.
 
 ---
 
@@ -115,7 +118,7 @@ Walk `path` left to right from the `on` root (`actor`, `resource`, or
 
 A bare relation field used as a boolean (`resource.member`) is a membership
 predicate (§4). An attribute field used as a boolean (`resource.suspended`) is
-just its boolean value.
+just its boolean value, or unknown if it was never set (§7).
 
 ### 3.3 Context
 
@@ -187,7 +190,8 @@ stored. Storage adapters and the conformance suite extend accordingly.
 ```
 
 Resolve the target object(s) by traversal (§4.2), then recursively `check` the
-named action on each. True if any succeeds.
+named action on each. True if any succeeds. A sub-check can also be unknown
+(§7).
 
 - **Cycle break.** Before a sub-check, add `(actor, action, object)` to
   `env.stack`; if it's already present, the sub-check returns `false` (the cycle
@@ -225,16 +229,40 @@ expressions, yielding one expanded condition IR. The engine never sees a functio
 
 ## 7. Error & edge semantics
 
-- **Missing attribute** (entity has no record, or the field is unset): the value
-  is *absent*. An absent value makes any comparison on it evaluate to `false`
-  (fail-closed) — a user with no `trust_level` is not `trust_level >= 3`.
-  **[DECIDED]** Fail-closed (`false`) so one missing attribute denies rather than
-  500s — surfaced via a debug/explain channel so it isn't silent.
+- **Missing attribute** (entity has no record, or the field is unset): a
+  condition that needs it is **unknown** (§7.1). **[DECIDED]** Missing
+  information denies, under `deny` and `not` too, rather than failing the call.
+  To be surfaced via a debug/explain channel so it isn't silent.
 - **Missing context field** declared in `data`: **error**. The caller declared it
   and must supply it; defaulting it silently would be a footgun.
 - **Unknown action / dangling `.can` target**: caught at `compileSchema` (action
   references are validated then), so it can't reach the engine.
 - **Short-circuit & determinism** as in §2/§3.
+
+### 7.1 Unknown
+
+A condition is true, false or unknown. What makes one unknown:
+
+| Condition | Unknown when |
+| --- | --- |
+| a boolean attribute | it is missing |
+| `eq neq gt gte lt lte` | either side is missing or unknown |
+| `value.in(list)` | the value or the list is missing |
+| `a.and(b)` | one is unknown and neither is false |
+| `a.or(b)` | one is unknown and neither is true |
+| `a.not()` | `a` is unknown |
+| `target.can(action)` | no target's sub-check is true and at least one is unknown |
+
+- **A sub-check** `(actor, action, object)` is `allows ∧ ¬denies`, where `allows`
+  and `denies` are the `or` of the conditions of its rules. So "deny if
+  suspended", with `suspended` never set, leaves the sub-check unknown, and
+  `not` of that sub-check doesn't grant either.
+- **`check()`** returns `true` only when the result is true. An unknown is
+  `false`.
+- **Relations are never unknown.** A tuple that isn't stored is a relation that
+  is known not to hold; a path or `.can` that reaches nobody is false.
+- **Cycles** (§5): a check already in progress is false, not unknown.
+- `a.or(a.not())` is unknown when `a` is. Conditions are not simplified.
 
 ---
 
@@ -271,7 +299,7 @@ Canonical examples to encode first:
 1. **Deny/precedence** — deny-overrides.
 2. **`.can` recursion** — cycle→`false` + memoize + depth cap.
 3. **`fn`** — inline at compile time *for now* (runtime functions a later option).
-4. **Missing attribute** — fail-closed `false`, surfaced via explain.
+4. **Missing attribute** — unknown, which denies; surfaced via explain.
 5. **IR extensions** confirmed (§3.1) — incl. a `check` node (without it you
    can't reference other actions).
 6. **Storage tuple-subject extension** confirmed (§4.3) — `subject.relation?`.

@@ -1,8 +1,11 @@
 import type { EngineStorage } from "../src/check";
-import type { Tuple } from "../src/storage";
+import type { AttributeRecord, Tuple } from "../src/storage";
 
-/** Read-only storage over a fixed list of tuples, compared field by field. */
-export function tupleStorage(tuples: Tuple[]): EngineStorage {
+/** Read-only storage over fixed tuples and attributes, compared field by field. */
+export function tupleStorage(
+  tuples: Tuple[],
+  attributes: AttributeRecord[] = [],
+): EngineStorage {
   return {
     async readTuples({ entity, relation }) {
       return tuples.filter(
@@ -12,8 +15,12 @@ export function tupleStorage(tuples: Tuple[]): EngineStorage {
           tp.relation === relation,
       );
     },
-    async readAttributes() {
-      return null;
+    async readAttributes({ entity }) {
+      return (
+        attributes.find(
+          (a) => a.entity.type === entity.type && a.entity.id === entity.id,
+        ) ?? null
+      );
     },
   };
 }

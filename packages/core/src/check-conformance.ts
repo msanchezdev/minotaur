@@ -65,6 +65,11 @@ function buildFixture(): Schema {
       .allow(User, "edit", Org, { if: (_, o) => o.admin })
       .deny(User, "view", Org, { if: (_, o) => o.suspended })
       .allow(User, "admin", Org, { if: (_, o) => o.administrator }) // userset expansion
+      // unknown: `suspended` may never have been set
+      .allow(User, "post", Org, { if: (_, o) => o.member.and(o.suspended.not()) })
+      .allow(User, "browse", Repo, { if: (_, r) => r.parent.can("view") })
+      .allow(User, "report", Repo, { if: (_, r) => r.parent.can("view").not() })
+      .allow(User, "appeal", Org, { if: (_, o) => o.member.or(o.suspended) })
       .allow(User, "view", Doc, { if: (_, d) => d.owner })
       .allow(User, "read", Doc, {
         data: { clearance: t.number() },
@@ -105,6 +110,9 @@ const seed: Seed = {
     { entity: org("acme"), relation: "member", subject: u("alice") },
     { entity: org("acme"), relation: "admin", subject: u("bob") },
     { entity: org("evil"), relation: "member", subject: u("alice") },
+    // initech never said whether it's suspended
+    { entity: org("initech"), relation: "member", subject: u("alice") },
+    { entity: repo("r2"), relation: "parent", subject: org("initech") },
     { entity: doc("d1"), relation: "owner", subject: u("carol") },
     // groups: dave is direct; the eng group also contains the sub group's members
     { entity: group("eng"), relation: "member", subject: u("dave") },
@@ -174,6 +182,14 @@ const cases: CheckCase[] = [
   // ── slice 4b: array `.in` ──
   { name: "in: region in allowed list", actor: u("alice"), action: "access", resource: doc("d1"), context: { region: "us" }, expect: true },
   { name: "in: region not in allowed list", actor: u("alice"), action: "access", resource: doc("d1"), context: { region: "jp" }, expect: false },
+
+  // ── missing attributes are unknown ──
+  { name: "unknown: deny fires when its attribute was never set", actor: u("alice"), action: "view", resource: org("initech"), expect: false },
+  { name: "unknown: not() of a missing attribute doesn't grant", actor: u("alice"), action: "post", resource: org("initech"), expect: false },
+  { name: "unknown: not() grants once the attribute is false", actor: u("alice"), action: "post", resource: org("acme"), expect: true },
+  { name: "unknown: true or unknown is true", actor: u("alice"), action: "appeal", resource: org("initech"), expect: true },
+  { name: "unknown: goes through .can", actor: u("alice"), action: "browse", resource: repo("r2"), expect: false },
+  { name: "unknown: not() of an unknown .can doesn't grant", actor: u("alice"), action: "report", resource: repo("r2"), expect: false },
 ];
 
 export function runCheckConformance(label: string, makeEngine: EngineFactory): void {

@@ -80,6 +80,12 @@ await storage.writeTuples([
     relation: "member",
     subject: { type: "user", id: "alice" },
   },
+  // initech never says whether it's suspended
+  {
+    entity: { type: "org", id: "initech" },
+    relation: "member",
+    subject: { type: "user", id: "alice" },
+  },
   {
     entity: { type: "doc", id: "d1" },
     relation: "owner",
@@ -125,6 +131,7 @@ await storage.writeTuples([
   },
 ]);
 await storage.writeAttributes([
+  { entity: { type: "org", id: "acme" }, values: { suspended: false } },
   { entity: { type: "org", id: "evil" }, values: { suspended: true } },
   {
     entity: { type: "doc", id: "d1" },
@@ -146,6 +153,10 @@ await print(
 await print(
   "alice          → view evil (suspended ⇒ deny-overrides)",
   engine.check(user("alice"), "view", { type: "org", id: "evil" }),
+);
+await print(
+  "alice          → view initech (suspended never set ⇒ denied)",
+  engine.check(user("alice"), "view", { type: "org", id: "initech" }),
 );
 await print(
   "dave           → admin acme (via group:eng#member userset)",

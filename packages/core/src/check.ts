@@ -23,11 +23,25 @@ export interface CreateEngineOptions {
   storage: EngineStorage;
 }
 
-/** Missing attribute/context value — fails closed (see check-semantics.md §7). */
+/** The value of a missing attribute. Conditions that need it are unknown. */
 const ABSENT = Symbol("absent");
-type Value = AttributeValue | boolean | typeof ABSENT;
+type Value = AttributeValue | typeof ABSENT;
+
+/**
+ * A condition is true, false or unknown (check-semantics §7). Rather than carry
+ * three results around, the engine asks one of two yes/no questions:
+ *
+ * - "true": is it true?
+ * - "possible": is it true or unknown?
+ *
+ * An unknown answers no to the first and yes to the second. `and` and `or` pass
+ * the question on; a `not` or a deny holds when the *other* question is
+ * answered no about what's inside it. `check()` asks "true".
+ */
+type Question = "true" | "possible";
 
 interface Env {
+  question: Question;
   actor: EntityRef;
   resource: EntityRef;
   context: Record<string, AttributeValue>;
@@ -57,7 +71,7 @@ interface Trace {
   cutAt: number;
   /** Sub-checks this result relies on that take part in a cycle. */
   cyclic: Set<string>;
-  /** A `not` or a deny depended on a cycle, so more falses could mean true. */
+  /** A `not`, deny or comparison depended on a cycle: more falses could mean true. */
   negated: boolean;
   /** Keys added to `Env.refuted` below this sub-check. */
   refuted: string[];
@@ -83,7 +97,7 @@ function newTrace(): Trace {
 
 // ── Slices 1–3 ───────────────────────────────────────────────────────────────
 // Relation membership (direct + nested userset expansion), multi-hop dotted
-// traversal, `.can` recursive sub-checks (memoized, cycle-safe), attribute/
+// traversal, unknown values, `.can` recursive sub-checks (memoized, cycle-safe), attribute/
 // context conditions, comparisons, boolean logic, and deny-overrides.
 // NOT yet: functions, value-algebra methods, plugins.
 
@@ -100,6 +114,7 @@ export function createEngine({
     assertValidId(actor.id);
     assertValidId(resource.id);
     const env: Env = {
+      question: "true",
       actor,
       resource,
       context,
@@ -124,15 +139,17 @@ async function runCheck(
   resource: EntityRef,
   env: Env,
 ): Promise<boolean> {
-  const key = encodeKey(action, resource.type, resource.id);
-  const openAt = env.stack.get(key);
+  // In progress means either question: both count it as false.
+  const subject = encodeKey(action, resource.type, resource.id);
+  const openAt = env.stack.get(subject);
   if (openAt !== undefined) {
     env.trace.cutAt = Math.min(env.trace.cutAt, openAt);
     return false; // cycle → contributes nothing
   }
+  const key = encodeKey(env.question, action, resource.type, resource.id);
   const cached = env.memo.get(key);
   if (cached && !anyInProgress(cached.cyclic, env.stack)) {
-    relyOn(env.trace, key, cached);
+    relyOn(env.trace, subject, cached);
     return cached.value;
   }
   const refutedAt = env.refuted.get(key);
@@ -141,47 +158,46 @@ async function runCheck(
     return false;
   }
 
+  const candidates = env.schema.rules.filter(
+    (r) =>
+      r.actor === env.actor.type &&
+      r.resource === resource.type &&
+      r.actions.includes(action),
+  );
+
   const depth = env.stack.size;
   const trace = newTrace();
-  env.stack.set(key, depth);
+  env.stack.set(subject, depth);
   let result = false;
   try {
-    const candidates = env.schema.rules.filter(
-      (r) =>
-        r.actor === env.actor.type &&
-        r.resource === resource.type &&
-        r.actions.includes(action),
-    );
     const evalEnv: Env = { ...env, resource, trace };
 
-    // Deny-overrides: a passing deny revokes; otherwise ≥1 passing allow grants.
+    // At least one allow, and no deny. When the question is "true", an allow
+    // must be true, while a deny stops the check even if it's unknown.
     let allowed = false;
     let denied = false;
     for (const rule of candidates) {
-      const passed =
-        rule.mode === "deny"
-          ? await evalNegated(rule.condition, evalEnv)
-          : toBool(await evalExpr(rule.condition, evalEnv));
       if (rule.mode === "deny") {
-        if (passed) {
+        if (!(await fails(rule.condition, evalEnv))) {
           denied = true;
           break;
         }
-      } else if (passed) {
+      } else if (!allowed && (await holds(rule.condition, evalEnv))) {
         allowed = true;
       }
     }
     result = allowed && !denied;
   } finally {
-    env.stack.delete(key);
+    env.stack.delete(subject);
   }
-  closeSubCheck(key, depth, result, trace, env);
+  closeSubCheck(subject, key, depth, result, trace, env);
   return result;
 }
 
 // Decide what may be reused from a sub-check that just finished, and pass on to
 // the one around it what its own result now relies on.
 function closeSubCheck(
+  subject: string,
   key: string,
   depth: number,
   value: boolean,
@@ -193,8 +209,8 @@ function closeSubCheck(
   const final = trace.cutAt >= depth;
 
   if (!value && !trace.negated) {
-    // Without negation, counting more sub-checks as false can't turn this one
-    // true. The results below that counted it as false were right to do so, so
+    // Without negation, counting more sub-checks as false can't change this
+    // answer to yes. The results below that counted it as false were right to do so, so
     // they hold for as long as this one does: for good if it's final.
     if (final) {
       env.memo.set(key, { value, cyclic: NO_KEYS, negated: false });
@@ -218,26 +234,21 @@ function closeSubCheck(
   if (final) {
     const entry = { value, cyclic: trace.cyclic, negated: trace.negated };
     env.memo.set(key, entry);
-    relyOn(outer, key, entry);
+    relyOn(outer, subject, entry);
   } else {
     // Relies on an outer sub-check that is still open.
     outer.cutAt = Math.min(outer.cutAt, trace.cutAt);
     outer.negated ||= trace.negated;
-    outer.cyclic.add(key);
+    outer.cyclic.add(subject);
     for (const k of trace.cyclic) outer.cyclic.add(k);
   }
 }
 
-// Evaluate the inside of a `not` or a deny, noting whether it met a cycle.
-async function evalNegated(expr: CompiledExpr, env: Env): Promise<boolean> {
-  const { trace } = env;
-  const inner: Trace = { ...newTrace(), refuted: trace.refuted };
-  const passed = toBool(await evalExpr(expr, { ...env, trace: inner }));
-  trace.cutAt = Math.min(trace.cutAt, inner.cutAt);
-  for (const k of inner.cyclic) trace.cyclic.add(k);
-  trace.negated ||=
-    inner.negated || inner.cyclic.size > 0 || inner.cutAt !== Number.POSITIVE_INFINITY;
-  return passed;
+function requestValue(
+  context: Record<string, AttributeValue>,
+  name: string,
+): Value {
+  return Object.hasOwn(context, name) ? (context[name] ?? ABSENT) : ABSENT;
 }
 
 function anyInProgress(keys: Set<string>, stack: Map<string, number>): boolean {
@@ -246,48 +257,52 @@ function anyInProgress(keys: Set<string>, stack: Map<string, number>): boolean {
 }
 
 /** Record that a final result was used. One that met no cycle needs no record. */
-function relyOn(trace: Trace, key: string, entry: MemoEntry): void {
+function relyOn(trace: Trace, subject: string, entry: MemoEntry): void {
   if (entry.cyclic.size === 0) return;
   trace.negated ||= entry.negated;
-  trace.cyclic.add(key);
+  trace.cyclic.add(subject);
   for (const k of entry.cyclic) trace.cyclic.add(k);
 }
 
-async function evalExpr(expr: CompiledExpr, env: Env): Promise<Value> {
+/** Answer `env.question` about a condition. */
+async function holds(expr: CompiledExpr, env: Env): Promise<boolean> {
   switch (expr.type) {
     case "literal":
-      return expr.value;
+      return answer(expr.value, env.question);
     case "field":
-      return resolveField(expr, env);
+      return answer(await resolveField(expr, env), env.question);
     case "and": {
       for (const c of expr.conditions) {
-        if (!toBool(await evalExpr(c, env))) return false;
+        if (!(await holds(c, env))) return false;
       }
       return true;
     }
     case "or": {
       for (const c of expr.conditions) {
-        if (toBool(await evalExpr(c, env))) return true;
+        if (await holds(c, env)) return true;
       }
       return false;
     }
     case "not":
-      return !(await evalNegated(expr.condition, env));
+      return fails(expr.condition, env);
     case "eq":
     case "neq":
     case "gt":
     case "gte":
     case "lt":
     case "lte":
-      return compare(
-        expr.type,
-        await evalExpr(expr.left, env),
-        await evalExpr(expr.right, env),
+      return answer(
+        compare(
+          expr.type,
+          await evalValue(expr.left, env),
+          await evalValue(expr.right, env),
+        ),
+        env.question,
       );
     case "check":
       return evalCheck(expr, env);
     case "in":
-      return evalIn(expr, env);
+      return answer(await evalIn(expr, env), env.question);
     default:
       throw new Error(
         `check engine: unsupported IR node '${(expr as { type: string }).type}'`,
@@ -295,14 +310,50 @@ async function evalExpr(expr: CompiledExpr, env: Env): Promise<Value> {
   }
 }
 
+/** Answer `env.question` about the negation of a condition. */
+async function fails(expr: CompiledExpr, env: Env): Promise<boolean> {
+  const other = env.question === "true" ? "possible" : "true";
+  return !(await holdsInside(expr, other, env));
+}
+
+// Ask a question about something whose answer isn't passed on as it is, like the
+// inside of a `not`, a deny or a comparison, noting whether it met a cycle.
+async function holdsInside(
+  expr: CompiledExpr,
+  question: Question,
+  env: Env,
+): Promise<boolean> {
+  const { trace } = env;
+  const inner: Trace = { ...newTrace(), refuted: trace.refuted };
+  const result = await holds(expr, { ...env, question, trace: inner });
+  trace.cutAt = Math.min(trace.cutAt, inner.cutAt);
+  for (const k of inner.cyclic) trace.cyclic.add(k);
+  trace.negated ||=
+    inner.negated || inner.cyclic.size > 0 || inner.cutAt !== Number.POSITIVE_INFINITY;
+  return result;
+}
+
+/** Only a real `true` or `false` is known; anything else is unknown. */
+function answer(value: Value, question: Question): boolean {
+  return question === "true" ? value === true : value !== false;
+}
+
+/** The value of one side of a comparison. A condition there can be unknown. */
+async function evalValue(expr: CompiledExpr, env: Env): Promise<Value> {
+  if (expr.type === "literal") return expr.value;
+  if (expr.type === "field") return resolveField(expr, env);
+  if (await holdsInside(expr, "true", env)) return true;
+  return (await holdsInside(expr, "possible", env)) ? ABSENT : false;
+}
+
 // `value.in(set)` — membership in an array (e.g. region ∈ allowed_region).
 async function evalIn(
   expr: { value: CompiledExpr; set: CompiledExpr },
   env: Env,
-): Promise<boolean> {
-  const value = await evalExpr(expr.value, env);
-  const set = await evalExpr(expr.set, env);
-  if (value === ABSENT || set === ABSENT || !Array.isArray(set)) return false;
+): Promise<boolean | typeof ABSENT> {
+  const value = await evalValue(expr.value, env);
+  const set = await evalValue(expr.set, env);
+  if (value === ABSENT || !Array.isArray(set)) return ABSENT;
   const v = norm(value);
   return set.some((el) => norm(el) === v);
 }
@@ -317,8 +368,7 @@ async function resolveField(
     if (path.length !== 1) {
       throw new Error(`check engine: bad context path '${path.join(".")}'`);
     }
-    const v = env.context[path[0]!];
-    return v === undefined ? ABSENT : v;
+    return requestValue(env.context, path[0]!);
   }
 
   const entity = on === "actor" ? env.actor : env.resource;
@@ -334,8 +384,7 @@ async function resolveField(
     const segment = path[0]!;
     if (segment in entityIR.attributes) {
       const rec = await env.storage.readAttributes({ entity, attributes: [segment] });
-      const v = rec?.values[segment];
-      return v === undefined ? ABSENT : v;
+      return rec?.values[segment] ?? ABSENT;
     }
     if (segment in entityIR.relations) {
       // Relation as a predicate: is the actor a member of (entity, segment)?
@@ -466,17 +515,12 @@ async function member(
   return false;
 }
 
-function toBool(v: Value): boolean {
-  // Only a real `true` is truthy; ABSENT and non-boolean values fail closed.
-  return v === true;
-}
-
 function compare(
   op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte",
   left: Value,
   right: Value,
-): boolean {
-  if (left === ABSENT || right === ABSENT) return false; // fail-closed
+): boolean | typeof ABSENT {
+  if (left === ABSENT || right === ABSENT) return ABSENT;
   const l = norm(left);
   const r = norm(right);
   switch (op) {

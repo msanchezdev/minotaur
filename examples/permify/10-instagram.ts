@@ -54,6 +54,7 @@ export default policies()
   })
   // `account.following not restricted` → following.and(restricted.not())
   // (`following` is a relation, so it dots; `restricted` is an attribute.)
+  // A post must say `restricted: false`: if it was never set, this doesn't grant.
   .allow(User, ["comment", "like"], Post, {
     if: (_, post) => post.account.following.and(post.restricted.not()),
   });
