@@ -1,6 +1,7 @@
 {
   "name": "@mntr/core",
   "version": "0.0.1",
+  "license": "MIT",
   "private": false,
   "type": "module",
   "main": "./src/index.ts",

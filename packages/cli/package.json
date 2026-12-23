@@ -1,6 +1,7 @@
 {
   "name": "@mntr/cli",
   "version": "0.0.1",
+  "license": "MIT",
   "bin": {
     "mntr": "src/cli.ts",
     "mino": "src/cli.ts"
