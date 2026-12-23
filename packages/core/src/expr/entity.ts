@@ -108,13 +108,13 @@ export function createEntityExpr<
     // relation `field`), so it must be the first operand of any combination —
     // `o.member.or(o.admin)` means "member OR admin", not just "admin".
     and(...others: BooleanResolvingExpr[]) {
-      return andExpr(base, ...others);
+      return andExpr(base as BooleanExpr, ...others);
     },
     or(...others: BooleanResolvingExpr[]) {
-      return orExpr(base, ...others);
+      return orExpr(base as BooleanExpr, ...others);
     },
     not() {
-      return notExpr(base);
+      return notExpr(base as BooleanExpr);
     },
     can(action: string) {
       // `doc.org.can("admin")` → resolve the entity at this path, then check.

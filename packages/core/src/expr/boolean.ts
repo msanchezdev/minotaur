@@ -86,13 +86,13 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
             : l !== r;
         }
         case "gt":
-          return def.left.get() > def.right.get();
+          return (def.left.get() as number) > (def.right.get() as number);
         case "gte":
-          return def.left.get() >= def.right.get();
+          return (def.left.get() as number) >= (def.right.get() as number);
         case "lt":
-          return def.left.get() < def.right.get();
+          return (def.left.get() as number) < (def.right.get() as number);
         case "lte":
-          return def.left.get() <= def.right.get();
+          return (def.left.get() as number) <= (def.right.get() as number);
       }
     },
     compile() {
@@ -139,7 +139,7 @@ export function createBooleanExpr(def: BooleanExprDef): BooleanExpr {
             type: def.type,
             left: def.left.compile(),
             right: def.right.compile(),
-          };
+          } as CompiledBooleanExpr;
       }
     },
     eq(value) {
