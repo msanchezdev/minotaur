@@ -1,4 +1,5 @@
 import type { CompiledExpr, CompiledFieldExpr } from "./expr/base";
+import { assertValidId, encodeKey } from "./id";
 import type { Schema } from "./schema";
 import type { AttributeValue, EntityRef, Storage } from "./storage";
 
@@ -53,6 +54,8 @@ export function createEngine({
     resource: EntityRef,
     context: Record<string, AttributeValue> = {},
   ): Promise<boolean> {
+    assertValidId(actor.id);
+    assertValidId(resource.id);
     const env: Env = {
       actor,
       resource,
@@ -70,13 +73,13 @@ export function createEngine({
 
 // One resolution of (actor, action, resource). The memo + cycle stack are shared
 // across the whole check() tree (check-semantics §5); actor + context are
-// constant, while `resource` changes as `.can` recurses.
+// constant, so they aren't part of the key, while `resource` changes as `.can` recurses.
 async function runCheck(
   action: string,
   resource: EntityRef,
   env: Env,
 ): Promise<boolean> {
-  const key = `${env.actor.type}:${env.actor.id}|${action}|${resource.type}:${resource.id}`;
+  const key = encodeKey(action, resource.type, resource.id);
   const cached = env.memo.get(key);
   if (cached !== undefined) return cached;
   if (env.stack.has(key)) return false; // cycle → contributes nothing
@@ -299,7 +302,7 @@ async function member(
   env: Env,
   seen: Set<string>,
 ): Promise<boolean> {
-  const key = `${object.type}:${object.id}#${relation}`;
+  const key = encodeKey(object.type, object.id, relation);
   if (seen.has(key)) return false; // cycle guard
   seen.add(key);
 

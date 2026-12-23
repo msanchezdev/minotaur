@@ -3,7 +3,7 @@ import { t } from "./datatype";
 import { entity } from "./entity";
 import { policies } from "./policies";
 import { compileSchema, type Schema } from "./schema";
-import { StorageError } from "./error";
+import { InvalidIdError, StorageError } from "./error";
 import type {
   Storage,
   Tuple,
@@ -163,6 +163,92 @@ export function runStorageConformance(
           relation: "admin",
         });
         expect(rows).toHaveLength(0);
+      });
+    });
+
+    describe("entity ids", () => {
+      const org = (id: string) => ({ type: "org", id });
+      const user = (id: string) => ({ type: "user", id });
+
+      // Ids shaped like the inside of a joined key, for likely separators and
+      // for the characters an escaping scheme could get wrong.
+      const separators = [" ", ":", "#", "|", "/", ",", ".", "@", "%", "_", "\\", "'", '"', '","', "\\0", "%00"];
+      const ids = separators.flatMap((sep) => [
+        ["acme", "admin", "user", "mallory"].join(sep) + sep,
+        ["acme", "admin", "user", "mallory"].join(sep),
+        `${sep}acme`,
+        `acme${sep}`,
+        `mallory${sep}member`,
+      ]).filter((id) => id.trim() === id);
+
+      test("tuples with separators in their ids stay apart", async () => {
+        const s = await factory();
+        await s.setSchema(schema);
+        await s.writeTuples(
+          ids.map((id) => ({ entity: org(id), relation: "member", subject: user("mallory") })),
+        );
+        await s.writeTuples(
+          ids.map((id) => ({ entity: org("globex"), relation: "member", subject: user(id) })),
+        );
+        expect(await s.readTuples({ entity: org("acme") })).toEqual([]);
+        expect(await s.readTuples({ relation: "admin" })).toEqual([]);
+        for (const id of ids) {
+          expect(await s.readTuples({ entity: org(id) })).toEqual([
+            { entity: org(id), relation: "member", subject: user("mallory") },
+          ]);
+        }
+        const subjects = await s.readTuples({ entity: org("globex") });
+        expect(subjects.map((tp) => tp.subject.id).sort()).toEqual([...ids].sort());
+        expect(subjects.every((tp) => tp.subject.relation === undefined)).toBe(true);
+      });
+
+      test("attributes with separators in their ids stay apart", async () => {
+        const s = await factory();
+        await s.setSchema(schema);
+        await s.writeAttributes(ids.map((id) => ({ entity: user(id), values: { email: id } })));
+        expect(await s.readAttributes({ entity: user("acme") })).toBeNull();
+        for (const id of ids) {
+          expect(await s.readAttributes({ entity: user(id) })).toEqual({
+            entity: user(id),
+            values: { email: id },
+          });
+        }
+      });
+
+      // The second NUL id once made mallory an admin of acme when joined with NUL.
+      const invalid: [string, any][] = [
+        ["empty", ""],
+        ["blank", " "],
+        ["NUL", "acme\0"],
+        ["NUL-joined key", "acme\0admin\0user\0mallory\0"],
+        ["newline", "acme\n"],
+        ["unpaired surrogate", "acme\ud800"],
+        ["number", 1],
+        ["null", null],
+      ];
+
+      test.each(invalid)("refuses an id that is: %s", async (_, id) => {
+        const s = await factory();
+        await s.setSchema(schema);
+        const good = { entity: org("acme"), relation: "admin", subject: user("alice") };
+        await s.writeTuples([good]);
+        for (const bad of [
+          { ...good, entity: org(id) },
+          { ...good, subject: user(id) },
+        ]) {
+          // Refused as a whole: the valid tuple isn't written or deleted either.
+          const other = { ...good, subject: user("bob") };
+          await expect(s.writeTuples([other, bad])).rejects.toThrow(InvalidIdError);
+          await expect(s.deleteTuples([good, bad])).rejects.toThrow(InvalidIdError);
+        }
+        await expect(
+          s.writeAttributes([{ entity: user(id), values: { email: "a@x" } }]),
+        ).rejects.toThrow(InvalidIdError);
+        await expect(s.readAttributes({ entity: user(id) })).rejects.toThrow(InvalidIdError);
+        // Must not be taken for "no filter", which returns everyone's tuples.
+        await expect(s.readTuples({ entity: org(id) })).rejects.toThrow(InvalidIdError);
+        await expect(s.readTuples({ subject: user(id) })).rejects.toThrow(InvalidIdError);
+        expect(await s.readTuples({})).toEqual([good]);
       });
     });
 

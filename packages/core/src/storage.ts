@@ -2,6 +2,7 @@ import type { Schema } from "./schema";
 
 export interface EntityRef {
   type: string;
+  /** Anything `assertValidId` accepts; other ids are refused. */
   id: string;
 }
 
@@ -58,6 +59,12 @@ export interface StorageCapabilities {
   snapshots: boolean;
 }
 
+/**
+ * Every method that takes an entity id must refuse invalid ones with
+ * `assertValidId`, and must keep all other ids apart: build keys with
+ * `encodeKey`, or keep each part in its own column. `runStorageConformance`
+ * tests both.
+ */
 export interface Storage {
   /** Adapter identifier — `"memory"`, `"sql:postgres"`, etc. Used in zookie payloads. */
   readonly name: string;

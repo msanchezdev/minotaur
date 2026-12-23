@@ -16,3 +16,11 @@ export class StorageError extends Error {
     super(message);
   }
 }
+
+/** An entity id that can't identify anything; see `assertValidId`. */
+export class InvalidIdError extends Error {
+  override name = "InvalidIdError";
+  constructor(message: string) {
+    super(message);
+  }
+}

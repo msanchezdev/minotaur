@@ -1,4 +1,5 @@
 import type { DataTypeMap } from "./datatype";
+import { encodeKey } from "./id";
 import { symMeta, symRelation } from "./symbols";
 
 // --- Entity ---------------
@@ -150,7 +151,7 @@ function resolveRef(ref: AnyEntityRef, seen: Set<string>): AnyEntity {
   if (Array.isArray(ref)) return resolveRef(ref[0]!, seen);
   if (isRelationRef(ref)) {
     const { entity, relation } = ref[symRelation];
-    const key = `${entity[symMeta].name}#${relation}`;
+    const key = encodeKey(entity[symMeta].name, relation);
     // A userset whose own target loops back on itself resolves to its entity.
     if (seen.has(key)) return entity;
     seen.add(key);
