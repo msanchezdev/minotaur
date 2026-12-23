@@ -1,6 +1,7 @@
 import type { CompiledExpr, CompiledFieldExpr } from "./expr/base";
+import { MissingRequestValueError } from "./error";
 import { assertValidId, encodeKey } from "./id";
-import type { Schema } from "./schema";
+import type { RuleIR, Schema } from "./schema";
 import type { AttributeValue, EntityRef, Storage } from "./storage";
 
 /**
@@ -164,6 +165,7 @@ async function runCheck(
       r.resource === resource.type &&
       r.actions.includes(action),
   );
+  requireDeclaredValues(candidates, action, resource, env.context);
 
   const depth = env.stack.size;
   const trace = newTrace();
@@ -241,6 +243,26 @@ function closeSubCheck(
     outer.negated ||= trace.negated;
     outer.cyclic.add(subject);
     for (const k of trace.cyclic) outer.cyclic.add(k);
+  }
+}
+
+// Every value a rule declares in `data` must come with the request. This looks at
+// all the rules for the action before evaluating any, so that a forgotten value
+// is an error on the first call and not only when some condition gets to it.
+function requireDeclaredValues(
+  rules: RuleIR[],
+  action: string,
+  resource: EntityRef,
+  context: Record<string, AttributeValue>,
+): void {
+  const missing = new Set<string>();
+  for (const rule of rules) {
+    for (const name of Object.keys(rule.contextFields)) {
+      if (requestValue(context, name) === ABSENT) missing.add(name);
+    }
+  }
+  if (missing.size > 0) {
+    throw new MissingRequestValueError(action, resource.type, [...missing]);
   }
 }
 

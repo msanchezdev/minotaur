@@ -61,7 +61,7 @@ Alice can edit the repository as an admin of its parent organization. To run thi
 
 - **Entities** with string, number, boolean, date and array attributes, and relations to one or more entity types, to the entity itself, or to the members of another relation (`Group.member`).
 - **Policies** with `allow` and `deny`. A check is denied unless an `allow` rule passes, and a passing `deny` rule overrides every `allow`.
-- **Missing information denies.** A condition on an attribute that was never set is unknown, neither true nor false. An unknown `allow` does not grant, an unknown `deny` does deny, and `not` of an unknown is still unknown.
+- **Missing information denies.** A condition on an attribute that was never set is unknown, neither true nor false. An unknown `allow` does not grant, an unknown `deny` does deny, and `not` of an unknown is still unknown. A value that a rule declares and the request leaves out is an error.
 - **Conditions** using relations (including nested groups and paths such as `repo.parent.admin`), `and`, `or` and `not`, comparisons, `in` for arrays, and values passed with the request.
 - **`.can("action")`**, which makes one permission depend on another, on the same entity or a related one.
 - **`fn.define`**, for reusable conditions. They are inlined when the policy is built.
@@ -73,7 +73,7 @@ Alice can edit the repository as an admin of its parent organization. To run thi
 ### Known gaps
 
 - A condition cannot ask whether an attribute was ever set. If "never set" should mean "no", store `false`.
-- Request values are not checked against their declared types, and one that is left out counts as unknown instead of raising an error.
+- Request values are not checked against their declared types.
 - A `.can` that leads back to a check already in progress counts as false. A permission that depends on its own negation (`see` allowed if not `see`) therefore has no meaningful result and can be granted. The schema compiler does not reject such rules, and checking them can take very long when many entities link to each other.
 - There is no limit on `.can` depth, and a check does not read from a single storage snapshot.
 - A path can end in a relation (`repo.parent.admin`) but not in an attribute of a related entity (`repo.parent.suspended`). The engine throws an error.

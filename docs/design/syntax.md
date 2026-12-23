@@ -133,7 +133,8 @@ policies()
 ```
 
 - **`data`** declares the request context the condition may read, typed. Values
-  are supplied at `check()` time and surfaced as `ctx.data`.
+  are supplied at `check()` time and surfaced as `ctx.data`. Leaving one out is an
+  error.
 - **`if`** is the condition. Absent ⇒ always allowed for that `(actor, action,
   resource)`.
 

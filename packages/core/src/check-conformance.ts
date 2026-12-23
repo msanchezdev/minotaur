@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { CheckEngine } from "./check";
 import { t } from "./datatype";
 import { entity } from "./entity";
+import { MissingRequestValueError } from "./error";
 import { fn } from "./fn";
 import { policies } from "./policies";
 import { compileSchema, type Schema } from "./schema";
@@ -175,7 +176,7 @@ const cases: CheckCase[] = [
   { name: "can cycle terminates and denies", actor: u("dave"), action: "loop", resource: org("acme"), expect: false },
 
   // ── slice 4: inlined functions ──
-  { name: "fn: owner can audit doc", actor: u("carol"), action: "audit", resource: doc("d1"), expect: true },
+  { name: "fn: owner can audit doc", actor: u("carol"), action: "audit", resource: doc("d1"), context: { cap: 2 }, expect: true },
   { name: "fn: within-budget can audit doc", actor: u("alice"), action: "audit", resource: doc("d1"), context: { cap: 5 }, expect: true },
   { name: "fn: over-budget cannot audit doc", actor: u("alice"), action: "audit", resource: doc("d1"), context: { cap: 2 }, expect: false },
 
@@ -203,5 +204,13 @@ export function runCheckConformance(label: string, makeEngine: EngineFactory): v
         );
       });
     }
+
+    test("a missing declared request value is an error", async () => {
+      const engine = await makeEngine(schema, seed);
+      // Even for the owner, whom the rule would let through without it.
+      await expect(engine.check(u("carol"), "audit", doc("d1"))).rejects.toThrow(
+        MissingRequestValueError,
+      );
+    });
   });
 }

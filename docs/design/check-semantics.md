@@ -233,8 +233,12 @@ expressions, yielding one expanded condition IR. The engine never sees a functio
   condition that needs it is **unknown** (§7.1). **[DECIDED]** Missing
   information denies, under `deny` and `not` too, rather than failing the call.
   To be surfaced via a debug/explain channel so it isn't silent.
-- **Missing context field** declared in `data`: **error**. The caller declared it
-  and must supply it; defaulting it silently would be a footgun.
+- **Missing context field** declared in `data`: **error**
+  (`MissingRequestValueError`). The caller declared it and must supply it;
+  defaulting it silently would be a footgun. All the rules for an action are
+  looked at before any is evaluated, so the error doesn't depend on which
+  condition would have decided. Rules reached through `.can` are looked at when
+  they are reached.
 - **Unknown action / dangling `.can` target**: caught at `compileSchema` (action
   references are validated then), so it can't reach the engine.
 - **Short-circuit & determinism** as in §2/§3.
