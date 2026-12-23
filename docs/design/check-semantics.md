@@ -194,7 +194,9 @@ named action on each. True if any succeeds.
   contributes nothing) instead of recursing. Pop on return.
 - **Memoization.** Cache `(actor, action, object) → result` in `env.memo` for
   the duration of the top-level check (Notion's `comment→block→database→
-  workspace` chain re-hits the same nodes).
+  workspace` chain re-hits the same nodes). A result that counted an in-progress
+  check as `false` is provisional: it is never cached as final while that check
+  is open.
 - **Depth bound.** A configurable max recursion depth; exceeding it is an error
   (fail-closed), not a silent `false`.
 

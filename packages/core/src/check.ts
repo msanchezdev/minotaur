@@ -34,8 +34,51 @@ interface Env {
   schema: Schema;
   storage: EngineStorage;
   // Shared across the whole check() tree (constant by reference through recursion).
-  memo: Map<string, boolean>;
-  stack: Set<string>;
+  memo: Map<string, MemoEntry>;
+  /**
+   * Sub-checks found false while an outer one was open, with the depth of the
+   * outermost one they rely on. Usable until a sub-check around them is granted.
+   */
+  refuted: Map<string, number>;
+  /** Sub-checks in progress, with their depth. */
+  stack: Map<string, number>;
+  /** What the sub-check being evaluated has relied on so far. */
+  trace: Trace;
+}
+
+/**
+ * A sub-check that is already in progress counts as false (check-semantics §5),
+ * so a result can depend on which sub-checks were in progress around it. The
+ * trace records that dependency, so a result is only reused where evaluating it
+ * again would give the same answer.
+ */
+interface Trace {
+  /** Depth of the outermost in-progress sub-check that was counted as false. */
+  cutAt: number;
+  /** Sub-checks this result relies on that take part in a cycle. */
+  cyclic: Set<string>;
+  /** A `not` or a deny depended on a cycle, so more falses could mean true. */
+  negated: boolean;
+  /** Keys added to `Env.refuted` below this sub-check. */
+  refuted: string[];
+}
+
+interface MemoEntry {
+  value: boolean;
+  /** Not reusable while any of these is in progress. */
+  cyclic: Set<string>;
+  negated: boolean;
+}
+
+const NO_KEYS: Set<string> = new Set();
+
+function newTrace(): Trace {
+  return {
+    cutAt: Number.POSITIVE_INFINITY,
+    cyclic: new Set(),
+    negated: false,
+    refuted: [],
+  };
 }
 
 // ── Slices 1–3 ───────────────────────────────────────────────────────────────
@@ -63,7 +106,9 @@ export function createEngine({
       schema,
       storage,
       memo: new Map(),
-      stack: new Set(),
+      refuted: new Map(),
+      stack: new Map(),
+      trace: newTrace(),
     };
     return runCheck(action, resource, env);
   }
@@ -80,11 +125,25 @@ async function runCheck(
   env: Env,
 ): Promise<boolean> {
   const key = encodeKey(action, resource.type, resource.id);
+  const openAt = env.stack.get(key);
+  if (openAt !== undefined) {
+    env.trace.cutAt = Math.min(env.trace.cutAt, openAt);
+    return false; // cycle → contributes nothing
+  }
   const cached = env.memo.get(key);
-  if (cached !== undefined) return cached;
-  if (env.stack.has(key)) return false; // cycle → contributes nothing
+  if (cached && !anyInProgress(cached.cyclic, env.stack)) {
+    relyOn(env.trace, key, cached);
+    return cached.value;
+  }
+  const refutedAt = env.refuted.get(key);
+  if (refutedAt !== undefined) {
+    env.trace.cutAt = Math.min(env.trace.cutAt, refutedAt);
+    return false;
+  }
 
-  env.stack.add(key);
+  const depth = env.stack.size;
+  const trace = newTrace();
+  env.stack.set(key, depth);
   let result = false;
   try {
     const candidates = env.schema.rules.filter(
@@ -93,13 +152,16 @@ async function runCheck(
         r.resource === resource.type &&
         r.actions.includes(action),
     );
-    const evalEnv: Env = { ...env, resource };
+    const evalEnv: Env = { ...env, resource, trace };
 
     // Deny-overrides: a passing deny revokes; otherwise ≥1 passing allow grants.
     let allowed = false;
     let denied = false;
     for (const rule of candidates) {
-      const passed = toBool(await evalExpr(rule.condition, evalEnv));
+      const passed =
+        rule.mode === "deny"
+          ? await evalNegated(rule.condition, evalEnv)
+          : toBool(await evalExpr(rule.condition, evalEnv));
       if (rule.mode === "deny") {
         if (passed) {
           denied = true;
@@ -113,8 +175,82 @@ async function runCheck(
   } finally {
     env.stack.delete(key);
   }
-  env.memo.set(key, result);
+  closeSubCheck(key, depth, result, trace, env);
   return result;
+}
+
+// Decide what may be reused from a sub-check that just finished, and pass on to
+// the one around it what its own result now relies on.
+function closeSubCheck(
+  key: string,
+  depth: number,
+  value: boolean,
+  trace: Trace,
+  env: Env,
+): void {
+  const outer = env.trace;
+  // Every cycle met below closed at or below this sub-check.
+  const final = trace.cutAt >= depth;
+
+  if (!value && !trace.negated) {
+    // Without negation, counting more sub-checks as false can't turn this one
+    // true. The results below that counted it as false were right to do so, so
+    // they hold for as long as this one does: for good if it's final.
+    if (final) {
+      env.memo.set(key, { value, cyclic: NO_KEYS, negated: false });
+      for (const k of trace.refuted) {
+        env.refuted.delete(k);
+        env.memo.set(k, { value: false, cyclic: NO_KEYS, negated: false });
+      }
+      return;
+    }
+    for (const k of trace.refuted) {
+      env.refuted.set(k, Math.min(env.refuted.get(k)!, trace.cutAt));
+      outer.refuted.push(k);
+    }
+    env.refuted.set(key, trace.cutAt);
+    outer.refuted.push(key);
+  } else {
+    // Results below may have counted this one as false, wrongly: forget them.
+    for (const k of trace.refuted) env.refuted.delete(k);
+  }
+
+  if (final) {
+    const entry = { value, cyclic: trace.cyclic, negated: trace.negated };
+    env.memo.set(key, entry);
+    relyOn(outer, key, entry);
+  } else {
+    // Relies on an outer sub-check that is still open.
+    outer.cutAt = Math.min(outer.cutAt, trace.cutAt);
+    outer.negated ||= trace.negated;
+    outer.cyclic.add(key);
+    for (const k of trace.cyclic) outer.cyclic.add(k);
+  }
+}
+
+// Evaluate the inside of a `not` or a deny, noting whether it met a cycle.
+async function evalNegated(expr: CompiledExpr, env: Env): Promise<boolean> {
+  const { trace } = env;
+  const inner: Trace = { ...newTrace(), refuted: trace.refuted };
+  const passed = toBool(await evalExpr(expr, { ...env, trace: inner }));
+  trace.cutAt = Math.min(trace.cutAt, inner.cutAt);
+  for (const k of inner.cyclic) trace.cyclic.add(k);
+  trace.negated ||=
+    inner.negated || inner.cyclic.size > 0 || inner.cutAt !== Number.POSITIVE_INFINITY;
+  return passed;
+}
+
+function anyInProgress(keys: Set<string>, stack: Map<string, number>): boolean {
+  for (const key of keys) if (stack.has(key)) return true;
+  return false;
+}
+
+/** Record that a final result was used. One that met no cycle needs no record. */
+function relyOn(trace: Trace, key: string, entry: MemoEntry): void {
+  if (entry.cyclic.size === 0) return;
+  trace.negated ||= entry.negated;
+  trace.cyclic.add(key);
+  for (const k of entry.cyclic) trace.cyclic.add(k);
 }
 
 async function evalExpr(expr: CompiledExpr, env: Env): Promise<Value> {
@@ -136,7 +272,7 @@ async function evalExpr(expr: CompiledExpr, env: Env): Promise<Value> {
       return false;
     }
     case "not":
-      return !toBool(await evalExpr(expr.condition, env));
+      return !(await evalNegated(expr.condition, env));
     case "eq":
     case "neq":
     case "gt":
