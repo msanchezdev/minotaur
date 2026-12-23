@@ -4,8 +4,9 @@ Command line tool for [Minotaur](../../README.md). It has one command,
 `inspect`, which lists the entities a schema file exports, with their
 attributes and relations. It doesn't show policies or run checks.
 
-It isn't published, and the `build` script doesn't work yet. Run it from source,
-from the directory that holds `minotaur.config.ts`:
+It isn't published. The bundle that `bun run build` makes runs with Bun, but not
+with Node yet. Run it from source, from the directory that holds
+`minotaur.config.ts`:
 
 ```bash
 cd examples

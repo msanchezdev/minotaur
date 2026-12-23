@@ -259,19 +259,18 @@ if: (_, acc, { data }) =>
 
 ## 7. Implementation status
 
-This document describes the **target** authoring API. As of now the following
-are designed here but **not yet wired** in `@mntr/core`:
+This document describes the **target** authoring API. These parts are **not
+implemented** in `@mntr/core`:
 
-- `fn.define` and function calls
-- `.can('action')` recursive permission references
-- userset relation targets (`Group.member` currently resolves to the target
-  entity, not a userset reference — see `symRelation` in `symbols.ts`)
-- `t.array` and `.in`
-- date component operators (`.hour()`, `.after()`, `.before()`)
+- date operators (`.hour()`, `.after()`, `.before()`); use the comparisons
+  (`.gt()`, `.lt()`, ...) instead
+- reading an attribute through a relation (`doc.owner.email`): it can be written,
+  but `check()` throws
+- type-checking action names: `.can('action')` accepts any string, and an action
+  no rule defines is rejected by `compileSchema()` instead
 
-Everything else (entities, simple/lazy/union relations, `policies().allow`,
-attribute access, boolean/number/string comparisons, `data` context) is
-implemented today.
+Everything else described here works. `.deny(...)` takes the same arguments as
+`.allow(...)` and also works; see `check-semantics.md` for how the two combine.
 
 ---
 
