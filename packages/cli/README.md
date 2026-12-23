@@ -1,15 +1,17 @@
-# cli
+# @mntr/cli
 
-To install dependencies:
+Command line tool for [Minotaur](../../README.md). It has one command,
+`inspect`, which lists the entities a schema file exports, with their
+attributes and relations. It doesn't show policies or run checks.
+
+It isn't published, and the `build` script doesn't work yet. Run it from source,
+from the directory that holds `minotaur.config.ts`:
 
 ```bash
-bun install
+cd examples
+bun ../packages/cli/src/cli.ts inspect
+bun ../packages/cli/src/cli.ts inspect organization
 ```
 
-To run:
-
-```bash
-bun run index.ts
-```
-
-This project was created using `bun init` in bun v1.3.12. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+`entry` in `minotaur.config.ts` names the schema file. It is resolved from the
+current directory.

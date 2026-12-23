@@ -1,15 +1,140 @@
-# minotaur
+# Minotaur
 
-To install dependencies:
+Minotaur is an authorization framework for TypeScript. You describe your entities, the relations between them, and the policies that say who can do what, all in TypeScript. An engine then answers "can this actor do this action on this resource?" from stored relations, stored attributes and values passed with the request.
+
+**This is a research preview.** Nothing is stable yet and APIs will change. It is not published to npm. Do not use it in production.
+
+## Example
+
+```ts
+import { compileSchema, createEngine, entity, policies } from "@mntr/core";
+import { MemoryStorage } from "@mntr/storage-memory";
+
+const User = entity("user");
+const Organization = entity("organization", {
+  relations: { admin: User },
+});
+const Repository = entity("repository", {
+  relations: { parent: Organization, owner: User },
+});
+
+const schema = compileSchema({
+  entities: [User, Organization, Repository],
+  policies: policies()
+    // admins of the parent organization, or the repository's owner
+    .allow(User, "edit", Repository, {
+      if: (_, repo) => repo.parent.admin.or(repo.owner),
+    })
+    .allow(User, "delete", Repository, { if: (_, repo) => repo.owner }),
+});
+
+const alice = { type: "user", id: "alice" };
+const bob = { type: "user", id: "bob" };
+const acme = { type: "organization", id: "acme" };
+const site = { type: "repository", id: "site" };
+
+const storage = new MemoryStorage();
+await storage.setSchema(schema);
+await storage.writeTuples([
+  { entity: acme, relation: "admin", subject: alice },
+  { entity: site, relation: "parent", subject: acme },
+  { entity: site, relation: "owner", subject: bob },
+]);
+
+const engine = createEngine({ schema, storage });
+console.log("alice edit  ", await engine.check(alice, "edit", site));
+console.log("alice delete", await engine.check(alice, "delete", site));
+console.log("bob delete  ", await engine.check(bob, "delete", site));
+```
+
+Output:
+
+```
+alice edit   true
+alice delete false
+bob delete   true
+```
+
+Alice can edit the repository as an admin of its parent organization. To run this, save it as `examples/quickstart.ts` in a clone and run `bun examples/quickstart.ts` after `bun install`.
+
+## What works today
+
+- **Entities** with string, number, boolean, date and array attributes, and relations to one or more entity types, to the entity itself, or to the members of another relation (`Group.member`).
+- **Policies** with `allow` and `deny`. A check is denied unless an `allow` rule passes, and a passing `deny` rule overrides every `allow`.
+- **Conditions** using relations (including nested groups and paths such as `repo.parent.admin`), `and`, `or` and `not`, comparisons, `in` for arrays, and values passed with the request.
+- **`.can("action")`**, which makes one permission depend on another, on the same entity or a related one.
+- **`fn.define`**, for reusable conditions. They are inlined when the policy is built.
+- **`compileSchema`**, which turns entities and policies into a plain data structure and rejects unknown entities and undefined `.can` actions.
+- **In-memory storage**, which validates writes against the schema and can read from recent snapshots.
+- **`inspect`**, a command that lists a schema's entities, attributes and relations.
+
+### Known gaps
+
+- A missing attribute makes a comparison false. This also applies in `deny` rules: "deny if suspended" does not deny when `suspended` was never set, and `suspended.not()` is then true.
+- Request values are not checked against their declared types, and a missing one makes the comparison false instead of raising an error.
+- Entity ids are not validated. In-memory storage misreads ids that contain a NUL character, which can grant access that was never given. Reject such ids before writing.
+- When `.can` rules form a cycle, a result cached partway through a check can be wrong for the rest of that check.
+- There is no limit on `.can` depth, and a check does not read from a single storage snapshot.
+- A path can end in a relation (`repo.parent.admin`) but not in an attribute of a related entity (`repo.parent.suspended`). The engine throws an error.
+- Date literals in conditions do not survive converting the compiled schema to JSON and back.
+- Type checking with `tsc` reports errors in the core package and some examples. Some entities that refer to themselves lose their types.
+- The only storage is in memory. Nothing is saved to disk.
+
+## Planned or only designed
+
+None of this is implemented:
+
+- Plugins that add values to conditions, such as feature flags, and `.use()` to combine policy sets.
+- An explanation of why a check was allowed or denied.
+- Consistency options on `check()`, and a depth limit for `.can`.
+- Date operators such as `.hour()`, `.after()` and `.before()`, and arithmetic and text methods on attributes.
+- Compiling policies to WebAssembly, with a Rust runtime. This is a long-term idea.
+
+## Design notes
+
+These describe the intended design, not the current state. Where they disagree with the code, the code is right.
+
+- [Syntax](docs/design/syntax.md): how a model is written. Its "Implementation status" section is out of date.
+- [Check semantics](docs/design/check-semantics.md): what a check means.
+- [Plugins and composition](docs/design/plugins.md): not implemented.
+
+## Packages
+
+| Package | What it is |
+| --- | --- |
+| [`@mntr/core`](packages/core) | Entities, policies, schema compiler, check engine, and the storage interface |
+| [`@mntr/storage-memory`](packages/storage-memory) | In-memory storage |
+| [`@mntr/cli`](packages/cli) | The `inspect` command |
+
+## Running it from a clone
+
+You need [Bun](https://bun.com). The tests and examples were last run with version 1.4.0.
 
 ```bash
+git clone https://github.com/msanchezdev/minotaur.git
+cd minotaur
 bun install
+bun test
 ```
 
-To run:
+Examples:
 
 ```bash
-bun run 
+bun examples/check-engine.ts   # permission checks covering most features
+bun examples/storage.ts        # writing, reading and snapshots
+
+cd examples
+bun ../packages/cli/src/cli.ts inspect
 ```
 
-This project was created using `bun init` in bun v1.3.9. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+`examples/permify/` holds 11 larger models. They only define schemas, so running one prints nothing. `bun test` runs permission checks against three of them: banking, Mercury and Disney Plus.
+
+## Reporting a security problem
+
+Please don't open a public issue. Use GitHub's [private vulnerability reporting](https://github.com/msanchezdev/minotaur/security/advisories/new) (the repository's Security tab, then "Report a vulnerability").
+
+## Credits and license
+
+The models in `examples/permify/` are ported from the example schemas in the [Permify](https://github.com/Permify/permify) [playground](https://play.permify.co), and quote or summarize the originals in comments. The original schemas are copyright Permify, Inc. and remain under Permify's license.
+
+Everything else is under the [MIT license](LICENSE), copyright (c) 2026 Manuel Sánchez.
