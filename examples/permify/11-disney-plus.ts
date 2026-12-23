@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 11: Disney Plus
 // https://play.permify.co/?s=disney-plus
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity account {
 //     relation owner @user

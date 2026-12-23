@@ -1,0 +1,21 @@
+The models in this directory (01-organizations-hierarchies.ts to
+11-disney-plus.ts) are adapted from the example schemas of Permify:
+
+  https://github.com/Permify/permify
+  directory assets/example-shapes
+  commit dcb7594717304f80667c111eabf047917bd7bdc3 (2024-09-19)
+
+At that commit Permify was licensed under the Apache License, Version 2.0. A
+copy is in LICENSE-APACHE-2.0. Permify's own notice at that commit reads:
+
+  Copyright 2022, Permify, Inc.
+  This project includes software developed by Permify.
+  http://www.permify.co/
+
+  This project is licensed under the terms of the Apache 2.0 license.
+  http://www.apache.org/licenses/LICENSE-2.0
+
+Changes: every schema was rewritten in TypeScript for Minotaur. The original
+schemas are quoted or summarized in comments, some of them shortened, with most
+of their own comments removed. Permify's test data and scenarios are not included.
+Copyright (c) 2026 Manuel Sánchez for the changes.

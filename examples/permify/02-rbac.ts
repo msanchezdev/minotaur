@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 2: RBAC
 // https://play.permify.co/?s=rbac
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity user {}
 //

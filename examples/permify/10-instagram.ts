@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 10: Instagram
 // https://play.permify.co/?s=instagram
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity account {
 //     relation owner @user

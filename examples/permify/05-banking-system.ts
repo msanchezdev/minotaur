@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 5: Banking System
 // https://play.permify.co/?s=banking-system
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity user {}
 //

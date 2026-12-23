@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 1: Organizations & Hierarchies
 // https://play.permify.co/?s=organizations-hierarchies
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity user {}
 //

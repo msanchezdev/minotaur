@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 9: Mercury
 // https://play.permify.co/?s=mercury
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity organization {
 //     relation admin @user
@@ -86,8 +87,7 @@ export default policies()
   // `approval` is not a user-facing action — it's a *composable permission*
   // referenced by `account.withdraw`. It reads "the actor carries approval
   // authority on this org": a member within the member limit, or an admin
-  // within the admin limit. See the open question in chat re: whether these
-  // building-block permissions deserve their own keyword vs. plain `allow`.
+  // within the admin limit.
   .allow(User, "approval", Organization, {
     if: (_, org) =>
       org.member

@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 6: Google Docs Simplified
 // https://play.permify.co/?s=google-docs-simplified
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity organization {
 //     relation administrator @user @group#direct_member @group#manager

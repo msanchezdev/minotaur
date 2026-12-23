@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 7: Facebook Groups
 // https://play.permify.co/?s=facebook-groups
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity group   { relation member/admin/moderator @user; many actions }
 // entity post    { relation owner @user; relation group @group

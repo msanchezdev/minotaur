@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 8: Notion
 // https://play.permify.co/?s=notion
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // workspace: relations owner/member/guest/bot/admin @user
 //            permission read  = member or guest or bot or admin

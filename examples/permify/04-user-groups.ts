@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 4: User Groups
 // https://play.permify.co/?s=user-groups
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity organization {
 //     relation admin @user

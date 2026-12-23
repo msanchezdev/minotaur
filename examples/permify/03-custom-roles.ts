@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // Example 3: Custom Roles
 // https://play.permify.co/?s=custom-roles
+// Adapted from Permify (Apache-2.0) and changed; see NOTICE.
 //-----------------------------------------------------------------------------
 // entity user {}
 //
