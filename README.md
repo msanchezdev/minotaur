@@ -66,18 +66,18 @@ Alice can edit the repository as an admin of its parent organization. To run thi
 - **`fn.define`**, for reusable conditions. They are inlined when the policy is built.
 - **`compileSchema`**, which turns entities and policies into a plain data structure and rejects unknown entities and undefined `.can` actions.
 - **In-memory storage**, which validates writes against the schema and can read from recent snapshots.
+- **Id checks**: `check()` and in-memory storage refuse ids that are blank, are not strings, or contain control characters or invalid Unicode.
 - **`inspect`**, a command that lists a schema's entities, attributes and relations.
 
 ### Known gaps
 
 - A missing attribute makes a comparison false. This also applies in `deny` rules: "deny if suspended" does not deny when `suspended` was never set, and `suspended.not()` is then true.
 - Request values are not checked against their declared types, and a missing one makes the comparison false instead of raising an error.
-- Entity ids are not validated. In-memory storage misreads ids that contain a NUL character, which can grant access that was never given. Reject such ids before writing.
-- When `.can` rules form a cycle, a result cached partway through a check can be wrong for the rest of that check.
+- A `.can` that leads back to a check already in progress counts as false. A permission that depends on its own negation (`see` allowed if not `see`) therefore has no meaningful result and can be granted. The schema compiler does not reject such rules, and checking them can take very long when many entities link to each other.
 - There is no limit on `.can` depth, and a check does not read from a single storage snapshot.
 - A path can end in a relation (`repo.parent.admin`) but not in an attribute of a related entity (`repo.parent.suspended`). The engine throws an error.
 - Date literals in conditions do not survive converting the compiled schema to JSON and back.
-- Type checking with `tsc` reports errors in the core package and some examples. Some entities that refer to themselves lose their types.
+- Type checking with `tsc` reports errors in two of the Permify examples (`06` and `09`). Some entities that refer to themselves lose their types.
 - The only storage is in memory. Nothing is saved to disk.
 
 ## Planned or only designed
@@ -94,7 +94,7 @@ None of this is implemented:
 
 These describe the intended design, not the current state. Where they disagree with the code, the code is right.
 
-- [Syntax](docs/design/syntax.md): how a model is written. Its "Implementation status" section is out of date.
+- [Syntax](docs/design/syntax.md): how a model is written, and which parts are missing.
 - [Check semantics](docs/design/check-semantics.md): what a check means.
 - [Plugins and composition](docs/design/plugins.md): not implemented.
 
@@ -135,6 +135,6 @@ Please don't open a public issue. Use GitHub's [private vulnerability reporting]
 
 ## Credits and license
 
-The models in `examples/permify/` are ported from the example schemas in the [Permify](https://github.com/Permify/permify) [playground](https://play.permify.co), and quote or summarize the originals in comments. The original schemas are copyright Permify, Inc. and remain under Permify's license.
+The models in `examples/permify/` are adapted from the example schemas in the [Permify](https://github.com/Permify/permify) [playground](https://play.permify.co), and quote or summarize the originals in comments. The original schemas are copyright Permify, Inc. and used under the Apache License 2.0; see [NOTICE](examples/permify/NOTICE) and [the license](examples/permify/LICENSE-APACHE-2.0).
 
 Everything else is under the [MIT license](LICENSE), copyright (c) 2026 Manuel Sánchez.
